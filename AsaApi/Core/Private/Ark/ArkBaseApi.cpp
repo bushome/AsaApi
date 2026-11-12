@@ -16,6 +16,7 @@
 #include <random>
 #include <vector>
 #include "Requests.h"
+#include "..\ApiConfig.h"
 #include <Poco/Exception.h>
 #include <Windows.h>
 #include <minizip/unzip.h>
@@ -43,6 +44,10 @@ namespace API
 			std::filesystem::path bitfieldsFile;
 			bool filesValid = false;
 			bool usable = false;
+			// Filled by InspectLocalCache while verifying the files, so a usable local cache is not
+			// read and parsed a second time when it is loaded. Empty for a freshly downloaded cache.
+			std::unordered_map<std::string, intptr_t> offsets;
+			std::unordered_map<std::string, BitField> bitfields;
 		};
 
 		std::string Trim(std::string value)
@@ -171,8 +176,17 @@ namespace API
 
 			state.offsetsFile = state.cacheDirectory / "cached_offsets.cache";
 			state.bitfieldsFile = state.cacheDirectory / "cached_bitfields.cache";
-			state.filesValid = Cache::validateSerializedMap<intptr_t>(state.offsetsFile)
-				&& Cache::validateSerializedMap<BitField>(state.bitfieldsFile);
+			// Verifying a cache file means parsing all of it, so keep the result for loading.
+			state.offsets = Cache::readSerializedMap<intptr_t>(state.offsetsFile);
+			if (!state.offsets.empty())
+				state.bitfields = Cache::readSerializedMap<BitField>(state.bitfieldsFile);
+
+			state.filesValid = !state.offsets.empty() && !state.bitfields.empty();
+			if (!state.filesValid)
+			{
+				state.offsets.clear();
+				state.bitfields.clear();
+			}
 			state.usable = state.filesValid;
 			return state;
 		}
@@ -243,8 +257,7 @@ namespace API
 
 	bool ArkBaseApi::Init()
 	{
-		nlohmann::json apiConfig = ArkBaseApi::GetConfig();
-		const nlohmann::json autoCacheConfig = apiConfig.value("settings", nlohmann::json::object()).value("AutomaticCacheDownload", nlohmann::json::object());
+		const nlohmann::json& autoCacheConfig = AsaApi::Config::Object(AsaApi::Config::Settings(), "AutomaticCacheDownload");
 		namespace fs = std::filesystem;
 		
 		Log::GetLog()->info("-----------------------------------------------");
@@ -311,11 +324,11 @@ namespace API
 				Log::GetLog()->info("Added DLL search directory: {}", std::filesystem::path(w).string());
 			}
 
-			const bool automaticCacheDownloadEnabled = autoCacheConfig.value("Enable", true);
-			std::string cacheDownloadUrl = autoCacheConfig.value("DownloadCacheURL", defaultCDNUrl);
+			const bool automaticCacheDownloadEnabled = AsaApi::Config::Value(autoCacheConfig, "Enable", true);
+			std::string cacheDownloadUrl = AsaApi::Config::Value(autoCacheConfig, "DownloadCacheURL", std::string(defaultCDNUrl));
 			if (!cacheDownloadUrl.empty() && cacheDownloadUrl.back() != '/')
 				cacheDownloadUrl.push_back('/');
-			std::vector<std::string> cacheDownloadUrls = autoCacheConfig.value("DownloadCacheURLs", std::vector<std::string>{
+			std::vector<std::string> cacheDownloadUrls = AsaApi::Config::Value(autoCacheConfig, "DownloadCacheURLs", std::vector<std::string>{
 				"https://cdn.pelayori.com/cache/",
 				"https://cdn.shadowhunter.co.za/cache/",
 				"https://cdn.shadowhunter-systems.co.za/cache/"
@@ -500,11 +513,23 @@ namespace API
 					}
 				}
 
-				Log::GetLog()->info("Reading cached offsets");
-				offsets_dump = Cache::deserializeMap<intptr_t>(selectedCache.offsetsFile);
+				if (!selectedCache.offsets.empty() && !selectedCache.bitfields.empty())
+				{
+					// Already parsed while the local cache was verified.
+					offsets_dump = std::move(selectedCache.offsets);
+					bitfields_dump = std::move(selectedCache.bitfields);
+				}
+				else
+				{
+					Log::GetLog()->info("Reading cached offsets");
+					offsets_dump = Cache::deserializeMap<intptr_t>(selectedCache.offsetsFile);
 
-				Log::GetLog()->info("Reading cached bitfields");
-				bitfields_dump = Cache::deserializeMap<BitField>(selectedCache.bitfieldsFile);
+					Log::GetLog()->info("Reading cached bitfields");
+					bitfields_dump = Cache::deserializeMap<BitField>(selectedCache.bitfieldsFile);
+				}
+
+				Log::GetLog()->info("Loaded {} cached offsets and {} cached bitfields",
+					offsets_dump.size(), bitfields_dump.size());
 
 				if (!offsets_dump.empty() && !bitfields_dump.empty())
 				{
@@ -562,16 +587,8 @@ namespace API
 
 	nlohmann::json ArkBaseApi::GetConfig()
 	{
-		const std::string config_path = AsaApi::Tools::GetCurrentDir() + "/config.json";
-		std::ifstream file{ config_path };
-		if (!file.is_open())
-			return false;
-
-		nlohmann::json config;
-		file >> config;
-		file.close();
-
-		return config;
+		// An empty object when config.json is missing or unreadable (this used to return false).
+		return AsaApi::Config::Root();
 	}
 
 	bool ArkBaseApi::DownloadCacheFiles(
