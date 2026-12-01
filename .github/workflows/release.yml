@@ -1,7 +1,8 @@
 name: Release
 
-# Builds AsaApi.dll and the OpenSSL 4.1 DLLs, adds the loader from the
-# AsaApiLoader fork's release, and publishes a Win64 zip.
+# Builds AsaApi.dll, the OpenSSL 4.1 DLLs and the Permissions plugin, adds the
+# loader from the AsaApiLoader fork's release, and publishes a zip whose root
+# is the server's Win64 folder.
 # Push a tag named v<fork_build> (for example v2.11-bb.1) to publish;
 # "Run workflow" on the Actions tab builds the zip without publishing.
 
@@ -16,6 +17,8 @@ permissions:
 env:
   LOADER_REPO: bushome/AsaApiLoader
   LOADER_TAG: v1.1.0
+  PLUGINS_REPO: bushome/ASA-Plugins
+  PLUGINS_REF: release
   VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}\vcpkg-cache
 
 jobs:
@@ -26,12 +29,22 @@ jobs:
         shell: pwsh
 
     steps:
+      # Layout: AsaApi\ and plugins\ side by side, so the plugin projects'
+      # $(SolutionDir)..\..\AsaApi paths resolve the same way as on a dev machine.
       - uses: actions/checkout@v6
+        with:
+          path: AsaApi
+
+      - uses: actions/checkout@v6
+        with:
+          repository: ${{ env.PLUGINS_REPO }}
+          ref: ${{ env.PLUGINS_REF }}
+          path: plugins
 
       - name: Read the fork build label
         id: label
         run: |
-          $m = Select-String -Path AsaApi/Core/Private/Ark/ArkBaseApi.cpp -Pattern 'fork_build = "([^"]+)"'
+          $m = Select-String -Path AsaApi/AsaApi/Core/Private/Ark/ArkBaseApi.cpp -Pattern 'fork_build = "([^"]+)"'
           if (-not $m) { throw "fork_build not found in ArkBaseApi.cpp" }
           $label = $m.Matches[0].Groups[1].Value
           "label=$label" >> $env:GITHUB_OUTPUT
@@ -43,7 +56,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: vcpkg-cache
-          key: vcpkg-${{ hashFiles('AsaApi/vcpkg.json', 'AsaApi/vcpkg-configuration.json', 'AsaApi/vcpkg_overlay_ports/**', 'packaging/openssl-dll/*.json') }}
+          key: vcpkg-${{ hashFiles('AsaApi/AsaApi/vcpkg.json', 'AsaApi/AsaApi/vcpkg-configuration.json', 'AsaApi/AsaApi/vcpkg_overlay_ports/**', 'AsaApi/packaging/openssl-dll/*.json') }}
           restore-keys: vcpkg-
 
       - name: Prepare vcpkg
@@ -54,10 +67,13 @@ jobs:
       - uses: microsoft/setup-msbuild@v3
 
       - name: Build AsaApi
-        run: msbuild AsaApi.sln /m /p:Configuration=Release /p:Platform=x64
+        run: msbuild AsaApi/AsaApi.sln /m /p:Configuration=Release /p:Platform=x64
+
+      - name: Build Permissions
+        run: msbuild plugins/Permissions/Permissions.sln /m /p:Configuration=Ark /p:Platform=x64
 
       - name: Build the OpenSSL DLLs
-        working-directory: packaging/openssl-dll
+        working-directory: AsaApi/packaging/openssl-dll
         run: vcpkg install --triplet x64-windows
 
       - name: Download the loader
@@ -69,13 +85,19 @@ jobs:
         id: package
         run: |
           $label = '${{ steps.label.outputs.label }}'
-          $root = "package/Win64"
-          New-Item -ItemType Directory -Force "$root/ArkApi/Plugins" | Out-Null
-          Copy-Item x64/Release/AsaApi.dll, x64/Release/AsaApi.pdb "$root/ArkApi/"
-          Copy-Item Configs/config.json "$root/"
+          $root = "package"
+          $perm = "$root/ArkApi/Plugins/Permissions"
+          New-Item -ItemType Directory -Force $perm | Out-Null
+
+          Copy-Item AsaApi/x64/Release/AsaApi.dll, AsaApi/x64/Release/AsaApi.pdb "$root/ArkApi/"
+          Copy-Item AsaApi/Configs/config.json "$root/"
           Copy-Item loader/AsaApiLoader.exe "$root/"
 
-          $bin = "packaging/openssl-dll/vcpkg_installed/x64-windows/bin"
+          Copy-Item plugins/Permissions/x64/Ark/Permissions.dll, plugins/Permissions/x64/Ark/Permissions.pdb $perm
+          Copy-Item plugins/Permissions/Configs/config.json, plugins/Permissions/Configs/PluginInfo.json $perm
+          if (Test-Path plugins/Permissions/Configs/notes.txt) { Copy-Item plugins/Permissions/Configs/notes.txt $perm }
+
+          $bin = "AsaApi/packaging/openssl-dll/vcpkg_installed/x64-windows/bin"
           $ssl = Get-ChildItem $bin -Filter 'lib*-x64.dll' | Where-Object { $_.Name -match '^lib(ssl|crypto)-\d+-x64\.dll$' }
           if ($ssl.Count -ne 2) { throw "Expected libssl and libcrypto in $bin, found: $($ssl.Name -join ', ')" }
           if ($ssl.Name -notmatch '-4-x64') { throw "OpenSSL DLLs are not 4.x: $($ssl.Name -join ', ')" }
@@ -84,11 +106,11 @@ jobs:
           # msdia140.dll is not shipped: operators keep it current themselves (see the release notes).
 
           $zip = "AsaApi-$label.zip"
-          Compress-Archive -Path "$root" -DestinationPath $zip
+          Compress-Archive -Path "$root/*" -DestinationPath $zip
           Copy-Item loader/Version.dll "Version.dll"
-          Copy-Item out_lib/AsaApi.lib "AsaApi.lib"
+          Copy-Item AsaApi/out_lib/AsaApi.lib "AsaApi.lib"
           "zip=$zip" >> $env:GITHUB_OUTPUT
-          Get-ChildItem -Recurse package | Select-Object FullName, Length | Format-Table -AutoSize | Out-String -Width 200
+          Get-ChildItem -Recurse $root | Select-Object FullName, Length | Format-Table -AutoSize | Out-String -Width 200
 
       - uses: actions/upload-artifact@v6
         with:
@@ -103,7 +125,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           name: AsaApi ${{ steps.label.outputs.label }}
-          body_path: packaging/RELEASE_NOTES.md
+          body_path: AsaApi/packaging/RELEASE_NOTES.md
           files: |
             ${{ steps.package.outputs.zip }}
             Version.dll
