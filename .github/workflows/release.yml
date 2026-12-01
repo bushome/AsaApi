@@ -1,0 +1,112 @@
+name: Release
+
+# Builds AsaApi.dll and the OpenSSL 4.1 DLLs, adds the loader from the
+# AsaApiLoader fork's release, and publishes a Win64 zip.
+# Push a tag named v<fork_build> (for example v2.11-bb.1) to publish;
+# "Run workflow" on the Actions tab builds the zip without publishing.
+
+on:
+  push:
+    tags: [ "v*" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  LOADER_REPO: bushome/AsaApiLoader
+  LOADER_TAG: v1.1.0
+  VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}\vcpkg-cache
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read the fork build label
+        id: label
+        run: |
+          $m = Select-String -Path AsaApi/Core/Private/Ark/ArkBaseApi.cpp -Pattern 'fork_build = "([^"]+)"'
+          if (-not $m) { throw "fork_build not found in ArkBaseApi.cpp" }
+          $label = $m.Matches[0].Groups[1].Value
+          "label=$label" >> $env:GITHUB_OUTPUT
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$label") {
+            throw "Tag $env:GITHUB_REF_NAME does not match fork_build $label (expected v$label)"
+          }
+
+      - name: vcpkg binary cache
+        uses: actions/cache@v4
+        with:
+          path: vcpkg-cache
+          key: vcpkg-${{ hashFiles('AsaApi/vcpkg.json', 'AsaApi/vcpkg-configuration.json', 'AsaApi/vcpkg_overlay_ports/**', 'packaging/openssl-dll/*.json') }}
+          restore-keys: vcpkg-
+
+      - name: Prepare vcpkg
+        run: |
+          New-Item -ItemType Directory -Force vcpkg-cache | Out-Null
+          vcpkg integrate install
+
+      - uses: microsoft/setup-msbuild@v2
+
+      - name: Build AsaApi
+        run: msbuild AsaApi.sln /m /p:Configuration=Release /p:Platform=x64
+
+      - name: Build the OpenSSL DLLs
+        working-directory: packaging/openssl-dll
+        run: vcpkg install --triplet x64-windows
+
+      - name: Download the loader
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download $env:LOADER_TAG --repo $env:LOADER_REPO --dir loader --pattern AsaApiLoader.exe --pattern Version.dll
+
+      - name: Package
+        id: package
+        run: |
+          $label = '${{ steps.label.outputs.label }}'
+          $root = "package/Win64"
+          New-Item -ItemType Directory -Force "$root/ArkApi/Plugins" | Out-Null
+          Copy-Item x64/Release/AsaApi.dll, x64/Release/AsaApi.pdb "$root/ArkApi/"
+          Copy-Item Configs/config.json "$root/"
+          Copy-Item loader/AsaApiLoader.exe "$root/"
+
+          $bin = "packaging/openssl-dll/vcpkg_installed/x64-windows/bin"
+          $ssl = Get-ChildItem $bin -Filter 'lib*-x64.dll' | Where-Object { $_.Name -match '^lib(ssl|crypto)-\d+-x64\.dll$' }
+          if ($ssl.Count -ne 2) { throw "Expected libssl and libcrypto in $bin, found: $($ssl.Name -join ', ')" }
+          if ($ssl.Name -notmatch '-4-x64') { throw "OpenSSL DLLs are not 4.x: $($ssl.Name -join ', ')" }
+          $ssl | Copy-Item -Destination "$root/"
+
+          $dia = Get-ChildItem "${env:ProgramFiles}\Microsoft Visual Studio" -Recurse -Filter msdia140.dll -ErrorAction SilentlyContinue |
+                 Where-Object { $_.DirectoryName -match 'DIA SDK\\bin\\amd64$' } | Select-Object -First 1
+          if ($dia) { Copy-Item $dia.FullName "$root/" } else { Write-Warning "msdia140.dll not found; zip ships without it" }
+
+          $zip = "AsaApi-$label.zip"
+          Compress-Archive -Path "$root" -DestinationPath $zip
+          Copy-Item loader/Version.dll "Version.dll"
+          Copy-Item out_lib/AsaApi.lib "AsaApi.lib"
+          "zip=$zip" >> $env:GITHUB_OUTPUT
+          Get-ChildItem -Recurse package | Select-Object FullName, Length | Format-Table -AutoSize | Out-String -Width 200
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AsaApi-${{ steps.label.outputs.label }}
+          path: |
+            ${{ steps.package.outputs.zip }}
+            Version.dll
+            AsaApi.lib
+
+      - name: Release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          name: AsaApi ${{ steps.label.outputs.label }}
+          body_path: packaging/RELEASE_NOTES.md
+          files: |
+            ${{ steps.package.outputs.zip }}
+            Version.dll
+            AsaApi.lib

@@ -1,0 +1,7 @@
+{
+  "name": "openssl-dll",
+  "version": "4.1.0",
+  "description": "Builds the OpenSSL 4.1.0 DLLs shipped in the fork's AsaApi release, from the same overlay port AsaApi links statically.",
+  "dependencies": [ "openssl" ],
+  "builtin-baseline": "177e8175121536d414f405ed8b3099b325a42638"
+}

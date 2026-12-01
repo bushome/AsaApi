@@ -15,6 +15,8 @@ This is a maintained fork of [ArkServerApi/AsaApi](https://github.com/ArkServerA
 
 Drop-in replacement for the 2.11 `AsaApi.dll`: no exported functions change and plugins built for 2.11 do not need rebuilding.
 
+**OpenSSL:** releases ship only the OpenSSL 4.1 DLLs (`libssl-4-x64.dll`, `libcrypto-4-x64.dll`). Plugins built against OpenSSL 3.x need the `-3` DLLs, which are not included; they should be rebuilt against 4.x. Install steps are in each release's notes. Releases are built by GitHub Actions (`.github/workflows/release.yml`) when a `v<fork build>` tag is pushed.
+
 ### Changes from upstream 2.11
 
 Fixes offered upstream as separate pull requests:
@@ -37,7 +39,7 @@ Offered upstream together in [#104](https://github.com/ArkServerApi/AsaApi/pull/
 
 ### Building
 
-Visual Studio 2026 (v145 toolset) with vcpkg in manifest mode. OpenSSL 4.1.0 comes from the overlay port in `AsaApi/vcpkg_overlay_ports/openssl`.
+Visual Studio 2026 (v145 toolset) with vcpkg in manifest mode. OpenSSL 4.1.0 comes from the overlay port in `AsaApi/vcpkg_overlay_ports/openssl`. The release's OpenSSL DLLs are built from the same port by `packaging/openssl-dll` (`vcpkg install --triplet x64-windows` in that folder).
 
 ## Notes:
 - The API generates two types of logs, regular and crash logs, these logs are located in the denoted locations respectively.
