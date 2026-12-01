@@ -319,6 +319,8 @@ namespace API
 	}
 
 	constexpr float api_version = 2.11f;
+	// Fork release label. api_version stays at upstream's number so plugins' MinApiVersion checks keep their meaning.
+	constexpr const char* fork_build = "2.11-bb.1";
 
 	ArkBaseApi::ArkBaseApi()
 		: commands_(std::make_unique<AsaApi::Commands>()),
@@ -334,6 +336,7 @@ namespace API
 
 		Log::GetLog()->info("-----------------------------------------------");
 		Log::GetLog()->info("ARK:SA Api V{:.2f}", GetVersion());
+		Log::GetLog()->info("Fork build {} - https://github.com/bushome/AsaApi", fork_build);
 		Log::GetLog()->info("Brought to you by ArkServerApi");
 		Log::GetLog()->info("https://github.com/orgs/ArkServerApi");
 		Log::GetLog()->info("Website: https://ark-server-api.com");
