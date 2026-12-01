@@ -81,9 +81,7 @@ jobs:
           if ($ssl.Name -notmatch '-4-x64') { throw "OpenSSL DLLs are not 4.x: $($ssl.Name -join ', ')" }
           $ssl | Copy-Item -Destination "$root/"
 
-          $dia = Get-ChildItem "${env:ProgramFiles}\Microsoft Visual Studio" -Recurse -Filter msdia140.dll -ErrorAction SilentlyContinue |
-                 Where-Object { $_.DirectoryName -match 'DIA SDK\\bin\\amd64$' } | Select-Object -First 1
-          if ($dia) { Copy-Item $dia.FullName "$root/" } else { Write-Warning "msdia140.dll not found; zip ships without it" }
+          # msdia140.dll is not shipped: operators keep it current themselves (see the release notes).
 
           $zip = "AsaApi-$label.zip"
           Compress-Archive -Path "$root" -DestinationPath $zip

@@ -8,14 +8,19 @@ Fork build of AsaApi 2.11. It carries the fixes from the open upstream pull requ
 1. Stop the server.
 2. Unzip into `ARK\ShooterGame\Binaries`, so the zip's `Win64` folder merges with the server's.
 3. If you already have a `config.json`, keep yours: don't overwrite it with the one in the zip.
-4. Start the server through `AsaApiLoader.exe`. The API log shows `ARK:SA Api V2.11`, then a `Fork build` line naming this release.
+4. Keep `msdia140.dll` in `Win64` current yourself (see below).
+5. Start the server through `AsaApiLoader.exe`. The API log shows `ARK:SA Api V2.11`, then a `Fork build` line naming this release.
 
 ### Files
 
 | File | Use |
 |---|---|
-| `AsaApi-<build>.zip` | The API in the `Win64` layout: `AsaApiLoader.exe`, `config.json`, the OpenSSL 4.1 DLLs, `msdia140.dll` and `ArkApi\AsaApi.dll` (with its `.pdb`). |
+| `AsaApi-<build>.zip` | The API in the `Win64` layout: `AsaApiLoader.exe`, `config.json`, the OpenSSL 4.1 DLLs and `ArkApi\AsaApi.dll` (with its `.pdb`). |
 | `Version.dll` | Optional side loader: put it next to `ArkAscendedServer.exe` and start the server normally instead of using `AsaApiLoader.exe`. Use one method, not both. |
 | `AsaApi.lib` | For plugin developers: the import library to link plugins against. |
+
+### msdia140.dll
+
+Not included. The API loads `msdia140.dll` from `Win64` only when it reads the server's PDB (servers using the automatic cache download normally don't). Keeping it up to date is the server operator's job: take it from your Visual Studio install (`DIA SDK\bin\amd64\msdia140.dll`) when Visual Studio updates, or from https://github.com/bushome/ASABinaries, which is kept current.
 
 Plugins built for API 2.11 work without rebuilding; no exported functions changed.
