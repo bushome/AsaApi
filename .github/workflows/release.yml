@@ -26,7 +26,7 @@ jobs:
         shell: pwsh
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Read the fork build label
         id: label
@@ -40,7 +40,7 @@ jobs:
           }
 
       - name: vcpkg binary cache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: vcpkg-cache
           key: vcpkg-${{ hashFiles('AsaApi/vcpkg.json', 'AsaApi/vcpkg-configuration.json', 'AsaApi/vcpkg_overlay_ports/**', 'packaging/openssl-dll/*.json') }}
@@ -51,7 +51,7 @@ jobs:
           New-Item -ItemType Directory -Force vcpkg-cache | Out-Null
           vcpkg integrate install
 
-      - uses: microsoft/setup-msbuild@v2
+      - uses: microsoft/setup-msbuild@v3
 
       - name: Build AsaApi
         run: msbuild AsaApi.sln /m /p:Configuration=Release /p:Platform=x64
@@ -90,7 +90,7 @@ jobs:
           "zip=$zip" >> $env:GITHUB_OUTPUT
           Get-ChildItem -Recurse package | Select-Object FullName, Length | Format-Table -AutoSize | Out-String -Width 200
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: AsaApi-${{ steps.label.outputs.label }}
           path: |
