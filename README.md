@@ -9,12 +9,42 @@ Updates will be provided in this repository, under the `ArkServerApi` organizati
 Website: https://ark-server-api.com/resources/
 Discord: https://discord.gg/2uRNp99M9r
 
+## About this fork
+
+This is a maintained fork of [ArkServerApi/AsaApi](https://github.com/ArkServerApi/AsaApi) (based on 2.11). It carries fixes that are offered upstream but not merged yet, so servers can use them now. Releases are on this fork's [Releases](https://github.com/bushome/AsaApi/releases) page and are labelled `2.11-bb.<n>`. The API version stays 2.11, so plugins' `MinApiVersion` checks work as before, and the startup log shows the fork build on the line after `ARK:SA Api V2.11`.
+
+Drop-in replacement for the 2.11 `AsaApi.dll`: no exported functions change and plugins built for 2.11 do not need rebuilding.
+
+### Changes from upstream 2.11
+
+Fixes offered upstream as separate pull requests:
+
+- [#97](https://github.com/ArkServerApi/AsaApi/pull/97) `map.setserverid` with a non-numeric argument no longer crashes the server.
+- [#98](https://github.com/ArkServerApi/AsaApi/pull/98) `SuppressHttpErrors` and `DeleteOldLogs.MaxAge` are read from `settings`, where the config puts them.
+- [#99](https://github.com/ArkServerApi/AsaApi/pull/99) The timer list is thread-safe, and removed timers no longer fire.
+- [#101](https://github.com/ArkServerApi/AsaApi/pull/101) A default messaging manager is always available (an unavailable `DefaultMessaging` setting no longer crashes the server when a player joins).
+- [#102](https://github.com/ArkServerApi/AsaApi/pull/102) HTTP request threads catch every exception type.
+- [#89](https://github.com/ArkServerApi/AsaApi/pull/89), [#94](https://github.com/ArkServerApi/AsaApi/pull/94) Header fixes (`BoolIdentityConcept` under `/Zc:__cplusplus`, `FNPCSpawnEntry::EscortClass`).
+- [#95](https://github.com/ArkServerApi/AsaApi/pull/95) Script struct lookups are cached per type (by Fonzie584).
+
+Offered upstream together in [#104](https://github.com/ArkServerApi/AsaApi/pull/104):
+
+- `config.json` is read once at startup, and a missing or broken config no longer stops the server from starting.
+- The offsets cache is parsed once, in a single pass, and each offset or bitfield access is a single hash lookup (faster startup and lookups).
+- Async recurring timers stop when their plugin unloads, and a plugin is never freed while one of its timers is running ([#100](https://github.com/ArkServerApi/AsaApi/issues/100)).
+- OpenSSL 4.1.0 (the 3.6 line went out of support on 1 Nov 2026), updated POCO, minizip, fmt and zlib, and nlohmann/json 3.12.0.
+- Build warning clean-up, including the C4005 `_CRT_SECURE_NO_WARNINGS` warning in every plugin build.
+
+### Building
+
+Visual Studio 2026 (v145 toolset) with vcpkg in manifest mode. OpenSSL 4.1.0 comes from the overlay port in `AsaApi/vcpkg_overlay_ports/openssl`.
+
 ## Notes:
 - The API generates two types of logs, regular and crash logs, these logs are located in the denoted locations respectively.
 - `\ARK\ShooterGame\Win64\logs\ArkApi.log`
 - `\ARK\ShooterGame\Saved\Logs`
 
-- To compile AsaApi you need the `14.39.33519` platform toolset version
+- To compile upstream AsaApi you need the `14.39.33519` platform toolset version (this fork builds with v145, see above)
 
 ## Template:
 - Community member TheMollusk has provided a template Visual Studio project [here](https://github.com/MolluskARK/ASA-Plugin-Template).
