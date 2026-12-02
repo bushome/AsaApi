@@ -37,13 +37,17 @@ Offered upstream together in [#104](https://github.com/ArkServerApi/AsaApi/pull/
 - OpenSSL 4.1.0 (the 3.6 line went out of support on 1 Nov 2026), updated POCO, minizip, fmt and zlib, and nlohmann/json 3.12.0.
 - Build warning clean-up, including the C4005 `_CRT_SECURE_NO_WARNINGS` warning in every plugin build.
 
+Offered upstream in [#106](https://github.com/ArkServerApi/AsaApi/pull/106):
+
+- Console log lines are written on a background thread instead of the thread that logs (usually the game thread). Measured per plugin log line: average 138-304 µs down to 7-20 µs, worst single line 42 ms down to 0.13 ms. No plugin rebuild needed. `"AsyncConsoleLog": false` under `settings` restores the old behaviour.
+
 ### Outstanding: logging library update needs every plugin rebuilt
 
 The API bundles spdlog 0.16.2 and fmt 4.1.0 (both from 2017) in `Core/Public/Logger`. Neither this fork nor upstream can update them on their own: the API hands its spdlog log sinks to every plugin's logger (`GetLogSinks()`), so the spdlog version is part of the interface between the API and plugins. A plugin built against different spdlog headers than the API it runs on would break. Updating means a new API version and every plugin rebuilt against the new headers at the same time, including closed-source plugins whose authors would have to ship new builds.
 
 Two smaller improvements wait on the same kind of change, because they touch public headers that plugins compile against: caching resolved offsets at each call site (repeat offset lookups would take a few nanoseconds), and dropping a DLL name lookup made for every message.
 
-If you run servers or maintain plugins and have a view on whether and how such a coordinated rebuild could happen, open an issue on [ArkServerApi/AsaApi](https://github.com/ArkServerApi/AsaApi/issues) or raise it on the ArkServerApi Discord.
+The measured cost of logging turned out to be the console write, which this fork already moves off the game thread without a rebuild (see #106 above). The discussion about the version update itself is [ArkServerApi/AsaApi#105](https://github.com/ArkServerApi/AsaApi/issues/105): if you run servers or maintain plugins, comment there or raise it on the ArkServerApi Discord.
 
 ### Building
 
