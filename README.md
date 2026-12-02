@@ -37,6 +37,14 @@ Offered upstream together in [#104](https://github.com/ArkServerApi/AsaApi/pull/
 - OpenSSL 4.1.0 (the 3.6 line went out of support on 1 Nov 2026), updated POCO, minizip, fmt and zlib, and nlohmann/json 3.12.0.
 - Build warning clean-up, including the C4005 `_CRT_SECURE_NO_WARNINGS` warning in every plugin build.
 
+### Outstanding: logging library update needs every plugin rebuilt
+
+The API bundles spdlog 0.16.2 and fmt 4.1.0 (both from 2017) in `Core/Public/Logger`. Neither this fork nor upstream can update them on their own: the API hands its spdlog log sinks to every plugin's logger (`GetLogSinks()`), so the spdlog version is part of the interface between the API and plugins. A plugin built against different spdlog headers than the API it runs on would break. Updating means a new API version and every plugin rebuilt against the new headers at the same time, including closed-source plugins whose authors would have to ship new builds.
+
+Two smaller improvements wait on the same kind of change, because they touch public headers that plugins compile against: caching resolved offsets at each call site (repeat offset lookups would take a few nanoseconds), and dropping a DLL name lookup made for every message.
+
+If you run servers or maintain plugins and have a view on whether and how such a coordinated rebuild could happen, open an issue on [ArkServerApi/AsaApi](https://github.com/ArkServerApi/AsaApi/issues) or raise it on the ArkServerApi Discord.
+
 ### Building
 
 Visual Studio 2026 (v145 toolset) with vcpkg in manifest mode. OpenSSL 4.1.0 comes from the overlay port in `AsaApi/vcpkg_overlay_ports/openssl`. The release's OpenSSL DLLs are built from the same port by `packaging/openssl-dll` (`vcpkg install --triplet x64-windows` in that folder).
