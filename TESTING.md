@@ -19,7 +19,12 @@ How the changes in this fork were tested, on what, and what was not covered. Upd
 | Game | ARK: Survival Ascended dedicated server, Steam build 27074209 (2 Dec 2026). Earlier tests ran on game builds 97.18 and 97.21, as noted per test. | Same game build |
 | API | This fork's build with the async console log (#106), released as `v2.11-bb.2` | `v2.11-bb.1` (Astraeos startup log, 2 Dec 2026: fork build line, 704,620 offsets and 13,056 bitfields loaded, 26 plugins loaded) |
 | Loader | AsaApiLoader 1.1.0 (bushome/AsaApiLoader) | |
-| Databases | MariaDB for ArkShop, ArkShopUI cross-map trade and other plugins' data; SQLite for Permissions | Same |
+| Databases | MariaDB 12.3  for ArkShop, ArkShopUI cross-map trade and other plugins' data; SQLite for Permissions | Same |
+| VC Redist | v14.52.37029.0 | Same |
+| OS ENV | Windows 11 PRO Build 10.0.26300 | Same Host |
+| CPU | AMD Ryzen Threadripper 3990X 64-Core Processor | Same Host |
+| RAM | DDR4 3200 Samsung M391A4G43AB1-CWE | Same Host |
+| MB | Asus Rog Zenith II Extreme Alpha | Same Host |
 
 ### Plugins on the live maps (reference map Astraeos, 2 December 2026)
 
