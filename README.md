@@ -49,6 +49,10 @@ Two smaller improvements wait on the same kind of change, because they touch pub
 
 The measured cost of logging turned out to be the console write, which this fork already moves off the game thread without a rebuild (see #106 above). The discussion about the version update itself is [ArkServerApi/AsaApi#105](https://github.com/ArkServerApi/AsaApi/issues/105): if you run servers or maintain plugins, comment there or raise it on the ArkServerApi Discord.
 
+### Testing
+
+How this fork is tested: the test procedure, the game and API builds, every plugin on the test and live servers with its version, the results for each change, and what is not covered. See [TESTING.md](TESTING.md).
+
 ### Building
 
 Visual Studio 2026 (v145 toolset) with vcpkg in manifest mode. OpenSSL 4.1.0 comes from the overlay port in `AsaApi/vcpkg_overlay_ports/openssl`. The release's OpenSSL DLLs are built from the same port by `packaging/openssl-dll` (`vcpkg install --triplet x64-windows` in that folder).

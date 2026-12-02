@@ -1,0 +1,124 @@
+# Testing and environment
+
+How the changes in this fork were tested, on what, and what was not covered. Updated 2 December 2026.
+
+## How changes are tested
+
+1. **Reproduce first.** A fix for a crash or wrong behaviour is first reproduced on the stock AsaApi 2.11 DLL, then the same steps are run on the fixed build. A finding that could not be reproduced was withdrawn (upstream #103).
+2. **Test server.** Every build runs on a separate ASA test server before it goes live. The test server runs the live cluster's mod list and the same plugin set as the live maps, plus a few test-only plugins (listed below).
+3. **Crash detection.** On this server the game's crash handler exits with code 0 and writes nothing to the Windows event log, even on a real crash. A crash is therefore counted by a new crashstack file, not by the exit code.
+4. **Measurements.** Speed claims come from benchmarks (named in each row below), either stand-alone against real data (the server's own offsets cache files) or in game with a test plugin. Each says what it measures.
+5. **Live.** After the test server, the build runs on the live cluster.
+
+## Environment
+
+### Game and API
+
+| | Test server | Live cluster |
+|---|---|---|
+| Game | ARK: Survival Ascended dedicated server, Steam build 27074209 (2 Dec 2026). Earlier tests ran on game builds 97.18 and 97.21, as noted per test. | Same game build |
+| API | This fork's build with the async console log (#106), released as `v2.11-bb.2` | `v2.11-bb.1` (Astraeos startup log, 2 Dec 2026: fork build line, 704,620 offsets and 13,056 bitfields loaded, 26 plugins loaded) |
+| Loader | AsaApiLoader 1.1.0 (bushome/AsaApiLoader) | |
+| Databases | MariaDB for ArkShop, ArkShopUI cross-map trade and other plugins' data; SQLite for Permissions | Same |
+
+### Plugins on the live maps (reference map Astraeos, 2 December 2026)
+
+Versions are the plugins' own `PluginInfo.json` versions. "Ours" means the source is in a public repo under github.com/bushome; the rest are third-party plugins, run as released by their authors and built against older API headers, which is part of what the tests check.
+
+| Plugin | Version | Source |
+|---|---|---|
+| ArkShop | 1.82 | ours (ASA-Plugins fork) |
+| Permissions | 1.21 | ours (ASA-Plugins fork) |
+| ArkShopUI | 1.2 | ours |
+| CosmeticsDisabler | 0.7 | ours |
+| CreatureColors | 1.1 | ours |
+| Creature Combat Rewards | 1.1 | ours |
+| PlayerLogin | 1.2 | ours |
+| PlayerStatPerks | 1.1 | ours |
+| Restrictive Building | 1.1 | ours |
+| ServerComms | 1.1 | ours |
+| ServerPerformance | 1.0 | ours |
+| Spawn Control | 1.1 | ours |
+| Auto Bases Ascended | 1.61 | third-party |
+| Dino Utilities ASA | 1.14 | third-party |
+| Items Plus Ascended | 1.68 | third-party |
+| KDV_DamageNumbers | 2.7 | third-party |
+| KDV_MouseSaver | 1.21 | third-party (development build) |
+| Lethal Decay Ascended | 1.32 | third-party |
+| Lethal Quests Ascended | 1.54 | third-party |
+| Rcon Scheduler Ascended | 1.1 | third-party |
+| SR's Native Reusables | 1.9 | third-party |
+| SR's Solo Farm | 1.9 | third-party |
+| SR's Structure Limits | 2.4 | third-party |
+| Tip4Serv | 2.06 | third-party (web store) |
+| ArtisServerManagerHelper | 1.38 | third-party (server manager) |
+| one in-house plugin in development | 1.0 | ours, not published yet |
+
+The test server runs the same set, without the server-manager helper, plus three test-only plugins: LogBench (the logging benchmark described below), PatrolRepair 1.1 (ours) and an in-house diagnostic plugin.
+
+## What was tested
+
+### Upstream PRs carried by this fork
+
+| Change | Upstream | How it was tested | Result |
+|---|---|---|---|
+| `map.setserverid` with a non-numeric argument | #97 | Stock DLL, RCON `map.setserverid abc`; then the fixed build | Stock: crash (unhandled C++ exception from `std::stoi` in `SetServerID`). Fixed: RCON reply "Failed to set server id - invalid stoi argument", a warning in the log, server keeps running |
+| `SuppressHttpErrors` and `DeleteOldLogs.MaxAge` read from `settings` | #98 | `MaxAge` 48 with two log files back-dated 30 h and 60 h, boot. `SuppressHttpErrors: true` with a plugin webhook pointed at a host name that doesn't resolve, then a login | Stock deletes both files and logs the HTTP error. Fixed keeps the 30 h file, deletes the 60 h one, and logs no API HTTP error |
+| Timer list thread safety, removed timers no longer fire | #99 | Regression run with PlayerLogin's timers (self-rescheduling one-shot timers and an unlimited recurring timer, 5-minute interval), unload for an hour, reload. Stand-alone logic test under ThreadSanitizer | Same timing as stock (exact 5-minute spacing, nothing while unloaded, correct first run after reload). The cross-thread race itself is not reproducible on demand; the ThreadSanitizer test is the evidence for it |
+| A default messaging manager is always available | #101 | `"DefaultMessaging": "AsaApiUtilsMod"` without that mod installed, then a player joins | Stock: crash on join. Fixed: join works, server keeps running |
+| HTTP request threads catch every exception type | #102 | Plugin webhook to a real Discord webhook, and to a host that doesn't resolve | Both handled normally. The failure it guards against (a non-Poco exception on a request thread) was not provoked |
+| `FNPCSpawnEntry::EscortClass` | #94 | See the PR | Server test evidence in the PR |
+| `BoolIdentityConcept` under `/Zc:__cplusplus` | #89 | Compile-time header fix | AsaApi and every plugin listed here build with it |
+| Script struct lookups cached per type (by Fonzie584) | #95 | Runs as part of every build since 11 Nov | No separate test |
+
+### Remaining work (upstream #104)
+
+| Change | How it was tested | Result |
+|---|---|---|
+| `config.json` read once, never fatal | Stock vs fixed with a deleted comma, `{ }` (no `settings`), the file renamed, and the real file (game build 97.21) | Stock: the loader aborts (`Critical Loading Error!`) in all three broken cases, nothing in the API log. Fixed: the server boots and logs the cause, down to line and column for a syntax error. The real file behaves as before |
+| Offsets cache parsed once | Boot with the cache present, and boot with the cache folder removed (download path), game build 97.21 | Both paths load 704,423 offsets and 13,055 bitfields. Stand-alone benchmark on the real 97.21 cache files: about 1.32 s to 0.34 s for the verify-and-load sequence, same content (checksum over every key and value), same results on nine invalid files |
+| One hash lookup per offset and bitfield access | Regression boot with the combined build. Stand-alone benchmark: the real 97.21 offset keys, 20 million lookups, MSVC's hash function | About 330 ns to 170 ns per lookup |
+| vcpkg baseline (POCO 1.15.4, minizip 1.3.2, fmt 12.2.1, zlib 1.3.2) and own wide-path minizip callbacks | Cache folder deleted, boot (download and unzip), join, plugin HTTPS webhook | All passed, no HTTP or certificate warnings |
+| OpenSSL 4.1.0 | DLL version string; boot; cache download over HTTPS with verification; Discord webhook on join | `OpenSSL 4.1.0 23 Oct 2026` embedded; all passed |
+| Async recurring timers stop on unload (#100) | Stand-alone logic test under ThreadSanitizer (cancel, timeout, release before done, self-unload, counted timers, exceptions); boot and runtime regression; `plugins.unload ArkShop` / `plugins.load ArkShop` | All passed. No plugin on this cluster uses async timers, so the stop and timeout paths were not exercised in game |
+| Build warnings, nlohmann/json 3.12.0 | Clean build; the full plugin set rebuilt and run | All 28 plugins of the test server at the time loaded, including third-party plugins built against the old headers; shop buy, sell and redeem, and a Tip4serv store order worked |
+
+### Async console log (upstream #106, fork `v2.11-bb.2`)
+
+Measured with LogBench (below) on the test server, before and after, with the **same unchanged plugin binary**. 12 runs per build, covering `-oldconsole` and separate windows, console visible and minimized, 1,500 lines per run.
+
+| Default plugin logger, per line | Before | After |
+|---|---|---|
+| Average | 138–304 µs | 7–20 µs |
+| 1 in 100 lines | 0.27–5.0 ms | 12–52 µs |
+| Worst single line | 0.8–42.3 ms | 34–126 µs |
+| Console write alone (median) | 91–126 µs | 1.0–1.8 µs |
+
+Also checked: console output normal and in colour, the API log complete (every benchmark line present), clean shutdown.
+
+### Fork releases
+
+- **v2.11-bb.1:** the CI-built zip was booted on the test server through the loader and reached `InitGame` with all 27 plugins of the test server at the time loaded, including Permissions 1.21 and ArkShop 1.82, and the cache verified. It runs on the live cluster.
+- **v2.11-bb.2:** the async console change above, on top of bb.1.
+
+## LogBench (logging benchmark)
+
+A small test plugin, not published. `LogBench.Run [lines] [rounds]` over RCON writes the same ~100-character line through six loggers on the game thread and times every call with the high-resolution counter:
+
+- **null:** formatting only.
+- **console:** the API's console sink.
+- **file:** the API's log file, without flushing.
+- **file+flush:** the log file, flushed after every line.
+- **plugin:** exactly what `Log::GetLog()` gives every plugin.
+- **async:** spdlog 0.16's async logger on the same sinks.
+
+It reports median, p95, p99, maximum and mean per line, and whether a console window is attached.
+
+## Not covered
+
+- The timer race (#99) and the async-timer stop and timeout paths (#100) in game; the stand-alone ThreadSanitizer tests cover them.
+- A non-Poco exception on an HTTP request thread (#102).
+- Non-ASCII install paths (this server uses ASCII paths). The cache archive is still opened through wide-path callbacks.
+- Plugins outside this cluster's set.
+
+Discussion about the bundled spdlog/fmt: [ArkServerApi/AsaApi#105](https://github.com/ArkServerApi/AsaApi/issues/105).
