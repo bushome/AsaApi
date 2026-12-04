@@ -1,4 +1,4 @@
-# AsaApi-Aquatica
+# AsaApi
 This project was originally developed under the GSH organization's GitHub.
 
 ## About
