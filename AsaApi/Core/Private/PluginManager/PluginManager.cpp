@@ -306,7 +306,7 @@ namespace API
 		if (API::Timer::Get().WaitForAsyncTimers(module_path, async_timer_unload_wait))
 			return true;
 
-		Log::GetLog()->warn("Plugin {}: an async timer callback was still running {} seconds after unload. The plugin "
+		Log::GetLog()->warn("Plugin {}: async timer callbacks did not drain during unload (wait limit {} seconds). The plugin "
 			"is unloaded but its DLL stays in memory until the server restarts, so it can't be loaded or updated until then.",
 			plugin_name, async_timer_unload_wait.count());
 		retained_plugins_.insert(plugin_name);
@@ -459,6 +459,8 @@ namespace API
 				try
 				{
 					UnloadPlugin(filename);
+					if (retained_plugins_.contains(filename))
+						continue; // Leave the update staged for the next startup.
 
 					copy_file(new_plugin_file_path, plugin_file_path, fs::copy_options::overwrite_existing);
 					fs::remove(new_plugin_file_path);

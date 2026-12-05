@@ -30,6 +30,18 @@ namespace
 	std::mutex async_timers_mutex;
 	std::vector<std::shared_ptr<AsyncTimer>> async_timers;
 
+	void FinishAsyncTimer(const std::shared_ptr<AsyncTimer>& timer)
+	{
+		{
+			std::lock_guard<std::mutex> lock(timer->mutex);
+			timer->done = true;
+		}
+		timer->wake.notify_all();
+
+		std::lock_guard<std::mutex> lock(async_timers_mutex);
+		std::erase(async_timers, timer);
+	}
+
 	template <typename Predicate>
 	void CancelAsyncTimers(Predicate matches)
 	{
@@ -92,61 +104,58 @@ namespace API
 				async_timers.push_back(timer);
 			}
 
-			// Once per timer, so an admin can see which plugins run code off the game thread (closed-source
-			// plugins included), and which plugins an unload might have to leave in memory
-			Log::GetLog()->info("Async timer '{}' started by {} (every {} s)", identifier.ToString(), moduleName.ToString(),
-				execution_interval);
+			try
+			{
+				Log::GetLog()->info("Async timer '{}' started by {} (every {} s)", identifier.ToString(), moduleName.ToString(),
+					execution_interval);
 
-			// Own non-const copy of the callback (a plain capture of the const& parameter would be const), so the
-			// thread can release it below
-			std::thread([timer, callback = std::function<void()>(callback), execution_interval, execution_counter]() mutable
-				{
-					{
-						std::lock_guard<std::mutex> lock(timer->mutex);
-						timer->worker = std::this_thread::get_id();
-					}
-
-					for (int run = 0; execution_counter == -1 || run < execution_counter; ++run)
+				std::thread([timer, callback = std::function<void()>(callback), execution_interval, execution_counter]() mutable
 					{
 						{
 							std::lock_guard<std::mutex> lock(timer->mutex);
-							if (timer->cancelled)
+							timer->worker = std::this_thread::get_id();
+						}
+
+						while (execution_counter == -1 || execution_counter > 0)
+						{
+							{
+								std::lock_guard<std::mutex> lock(timer->mutex);
+								if (timer->cancelled)
+									break;
+							}
+
+							try
+							{
+								callback();
+							}
+							catch (const std::exception& error)
+							{
+								Log::GetLog()->error("Async timer '{}' threw: {}", timer->identifier.ToString(), error.what());
+							}
+							catch (...)
+							{
+								Log::GetLog()->error("Async timer '{}' threw an unknown exception", timer->identifier.ToString());
+							}
+
+							if (execution_counter > 0 && --execution_counter == 0)
+								break;
+
+							std::unique_lock<std::mutex> lock(timer->mutex);
+							if (timer->wake.wait_for(lock, std::chrono::seconds(execution_interval), [&timer] { return timer->cancelled; }))
 								break;
 						}
 
-						// An exception thrown on this thread would end the server (std::terminate)
-						try
-						{
-							callback();
-						}
-						catch (const std::exception& error)
-						{
-							Log::GetLog()->error("Async timer '{}' threw: {}", timer->identifier.ToString(), error.what());
-						}
-						catch (...)
-						{
-							Log::GetLog()->error("Async timer '{}' threw an unknown exception", timer->identifier.ToString());
-						}
-
-						// Sleeps for the interval, or until the timer is cancelled
-						std::unique_lock<std::mutex> lock(timer->mutex);
-						if (timer->wake.wait_for(lock, std::chrono::seconds(execution_interval), [&timer] { return timer->cancelled; }))
-							break;
-					}
-
-					// Release the plugin's callback (and whatever it captured) before reporting done: plugin unload
-					// waits for done before it frees the DLL, so this destructor still has the plugin's code to run.
-					callback = nullptr;
-
-					{
-						std::lock_guard<std::mutex> lock(timer->mutex);
-						timer->done = true;
-					}
-					timer->wake.notify_all();
-
-					std::lock_guard<std::mutex> lock(async_timers_mutex);
-					async_timers.erase(std::remove(async_timers.begin(), async_timers.end(), timer), async_timers.end());
-				}).detach();
+						// Release the callback and its captures before allowing the owning DLL to unload.
+						callback = nullptr;
+						FinishAsyncTimer(timer);
+					}).detach();
+			}
+			catch (...)
+			{
+				// Thread startup can fail after registration. A waiter must not be left waiting on that entry.
+				FinishAsyncTimer(timer);
+				throw;
+			}
 		}
 		else
 		{
@@ -206,35 +215,43 @@ namespace API
 
 	bool Timer::WaitForAsyncTimers(const FString& moduleName, std::chrono::milliseconds timeout)
 	{
-		std::vector<std::shared_ptr<AsyncTimer>> pending;
-		{
-			std::lock_guard<std::mutex> lock(async_timers_mutex);
-			for (const auto& timer : async_timers)
-			{
-				if (timer->moduleName.Equals(moduleName))
-					pending.push_back(timer);
-			}
-		}
-
 		const auto deadline = std::chrono::steady_clock::now() + timeout;
-		bool all_done = true;
-		for (const auto& timer : pending)
+		for (;;)
 		{
-			std::unique_lock<std::mutex> lock(timer->mutex);
-
-			// Called from one of this plugin's own async callbacks: it can't wait for itself, and the
-			// DLL must stay loaded because this thread is running in it.
-			if (timer->worker == std::this_thread::get_id())
+			std::vector<std::shared_ptr<AsyncTimer>> pending;
 			{
-				all_done = false;
-				continue;
+				std::lock_guard<std::mutex> lock(async_timers_mutex);
+				for (const auto& timer : async_timers)
+				{
+					if (!timer->moduleName.Equals(moduleName))
+						continue;
+
+					std::lock_guard<std::mutex> timer_lock(timer->mutex);
+					if (timer->done)
+						continue;
+
+					timer->cancelled = true;
+					timer->wake.notify_all();
+					pending.push_back(timer);
+				}
 			}
 
-			if (!timer->wake.wait_until(lock, deadline, [&timer] { return timer->done; }))
-				all_done = false;
-		}
+			if (pending.empty())
+				return true;
 
-		return all_done;
+			for (const auto& timer : pending)
+			{
+				std::unique_lock<std::mutex> lock(timer->mutex);
+				if (timer->worker == std::this_thread::get_id())
+					return false;
+
+				if (!timer->wake.wait_until(lock, deadline, [&timer] { return timer->done; }))
+					return false;
+			}
+			// A running callback can register another timer before it exits. Drain it within the same deadline.
+			if (std::chrono::steady_clock::now() >= deadline)
+				return false;
+		}
 	}
 
 	void Timer::Update()
