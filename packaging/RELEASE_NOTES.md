@@ -1,4 +1,4 @@
-Fork build of AsaApi 2.11. It carries the fixes from the open upstream pull requests and #104; see the [README](https://github.com/bushome/AsaApi#about-this-fork) for the full list.
+Fork build of AsaApi 2.11. See the [fork README](https://github.com/bushome/AsaApi#about-this-fork) for included runtime fixes and game compatibility.
 
 > [!IMPORTANT]
 > **OpenSSL: only the 4.1 DLLs are included.** `libssl-4-x64.dll` and `libcrypto-4-x64.dll` replace the 3.x DLLs that came with the upstream API zip. A plugin built against OpenSSL 3.x loads `libssl-3-x64.dll` / `libcrypto-3-x64.dll` by name, so it will not load without them. Such plugins need rebuilding against OpenSSL 4.x. Unzipping this release does not remove any `-3` DLLs already in your `Win64` folder.
@@ -23,4 +23,4 @@ Fork build of AsaApi 2.11. It carries the fixes from the open upstream pull requ
 
 Not included. The API loads `msdia140.dll` from `Win64` only when it reads the server's PDB (servers using the automatic cache download normally don't). Keeping it up to date is the server operator's job: take it from your Visual Studio install (`DIA SDK\bin\amd64\msdia140.dll`) when Visual Studio updates, or from https://github.com/bushome/ASABinaries, which is kept current.
 
-Plugins built for API 2.11 work without rebuilding; no exported functions changed.
+Use the cache for the exact dedicated server executable. Plugins that use inline wrappers changed for ASA 101.9 need to rebuild against these headers and update affected call sites.

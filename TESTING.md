@@ -1,6 +1,6 @@
 # Testing and environment
 
-How the changes in this fork were tested, on what, and what was not covered. Updated 2 December 2026.
+Test procedures, environments, and coverage for the fork. The environment table describes the 2 December 2026 tests. Later results are listed with their build and date.
 
 ## How changes are tested
 
@@ -127,3 +127,9 @@ It reports median, p95, p99, maximum and mean per line, and whether a console wi
 - Plugins outside this cluster's set.
 
 Discussion about the bundled spdlog/fmt: [ArkServerApi/AsaApi#105](https://github.com/ArkServerApi/AsaApi/issues/105).
+
+## ASA 101.x compatibility and timer follow-up
+
+The 101.9, 101.22 and 101.26 test caches each met all 52,746 lookups required by the corrected headers. Dedicated test-server boots on 101.22 and 101.26 matched 58,325 and 58,326 reflected member offsets respectively, with zero differences in those checks. See [PR #114](https://github.com/ArkServerApi/AsaApi/pull/114) for the builds and methodology.
+
+The dedicated timer build was tested separately for normal unload, a blocked callback, hot reload and failed initialization. The integrated fork revision compiled the affected sources with MSVC v145 and passed ten timer fixture runs, including late timer registration and a callback unloading its own plugin. See [PR #113](https://github.com/ArkServerApi/AsaApi/pull/113) for the dedicated build's server tests. The combined build with the updated dependencies still needs a Release x64 build and server verification.
