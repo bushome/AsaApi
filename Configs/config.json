@@ -21,6 +21,8 @@
       ]
     },
     "SuppressHttpErrors": false,
+    "VerifyHttpsCertificates": false,
+    "MaxRequestThreads": 0,
     "HooksDoNotThrow": false,
     "EssentialPlugins": {
       "Enable": false,

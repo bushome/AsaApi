@@ -11,6 +11,9 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
+#include <deque>
+#include <functional>
 #include <exception>
 #include <fstream>
 #include <intrin.h>
@@ -303,7 +306,25 @@ namespace API
 		void LogRequestError(const std::string& url, const char* what);
 
 		void Update();
+
+		// Request threads are pooled: an idle worker takes the next request, a new one starts only when all are
+		// busy, and idle workers end after 30 seconds. max_threads_ > 0 caps the pool (MaxRequestThreads).
+		using Task = std::function<void()>;
+		bool Submit(Task task);
+		void Shutdown();
+		int max_threads_{0};
+		bool verify_certificates_{false};
+
 		private:
+		void Worker(Task task);
+
+		std::deque<Task> tasks_;
+		int active_threads_{0};
+		int idle_threads_{0};
+		bool stopping_{false};
+		std::mutex pool_mutex_;
+		std::condition_variable wake_;
+
 		struct RequestData {
 			bool success;
 			std::string result;
@@ -335,6 +356,8 @@ namespace API
 		suppress_errors = settings.contains("SuppressHttpErrors")
 			? AsaApi::Config::Value(settings, "SuppressHttpErrors", false)
 			: AsaApi::Config::Value(AsaApi::Config::Root(), "SuppressHttpErrors", false);
+		pimpl->max_threads_ = (std::max)(AsaApi::Config::Value(settings, "MaxRequestThreads", 0), 0);
+		pimpl->verify_certificates_ = AsaApi::Config::Value(settings, "VerifyHttpsCertificates", false);
 
 		Poco::Net::initializeSSL();
 		Poco::SharedPtr<Poco::Net::InvalidCertificateHandler> ptrCert = new Poco::Net::RejectCertificateHandler(false);
@@ -348,6 +371,8 @@ namespace API
 
 	Requests::~Requests()
 	{
+		pimpl->Shutdown();
+
 		Poco::Net::uninitializeSSL();
 
 		// Runs as a static destructor, after DllMain(DLL_PROCESS_DETACH) has already released game_api
@@ -401,7 +426,9 @@ namespace API
 		const std::string& path(uri.getPathAndQuery());
 
 		if (uri.getScheme() == "https")
-			session = new Poco::Net::HTTPSClientSession(uri.getHost(), uri.getPort());
+			session = verify_certificates_
+				? new Poco::Net::HTTPSClientSession(uri.getHost(), uri.getPort(), GetVerifiedTLSContext())
+				: new Poco::Net::HTTPSClientSession(uri.getHost(), uri.getPort());
 		else
 			session = new Poco::Net::HTTPClientSession(uri.getHost(), uri.getPort());
 
@@ -504,7 +531,7 @@ namespace API
 	{
 		const uint64_t callbackId = RegisterCallback(callback, pluginModule);
 
-		std::thread([this, url, headers, connectionTimeout, receiveTimeout, sendTimeout, suppressErrors, callbackId] {
+		const bool queued = Submit([this, url, headers, connectionTimeout, receiveTimeout, sendTimeout, suppressErrors, callbackId] {
 			std::string Result = "";
 			Poco::Net::HTTPResponse response(Poco::Net::HTTPResponse::HTTP_BAD_REQUEST);
 			Poco::Net::HTTPClientSession *session = nullptr;
@@ -534,7 +561,10 @@ namespace API
 			EnqueueResult(std::move(Result), callbackId, success);
 			delete session;
 			session = nullptr;
-		}).detach();
+		});
+
+		if (!queued)
+			EnqueueResult(std::string(), callbackId, false);
 
 		return true;
 	}
@@ -615,7 +645,7 @@ namespace API
 	{
 		const uint64_t callbackId = RegisterCallback(callback, pluginModule);
 
-		std::thread(
+		const bool queued = Submit(
 			[this, url, post_data, content_type, headers, connectionTimeout, receiveTimeout, sendTimeout, 	suppressErrors, callbackId] {
 			std::string Result = "";
 			std::unordered_map<std::string, std::string> responseHeaders;
@@ -653,7 +683,10 @@ namespace API
 			EnqueueResult(std::move(Result), std::move(responseHeaders), callbackId, success);
 			delete session;
 			session = nullptr;
-		}).detach();
+		});
+
+		if (!queued)
+			EnqueueResult(std::string(), callbackId, false);
 
 		return true;
 	}
@@ -662,7 +695,7 @@ namespace API
 	{
 		const uint64_t callbackId = RegisterCallback(callback, pluginModule);
 
-		std::thread([this, url, post_ids, post_data, headers, connectionTimeout, receiveTimeout, sendTimeout, suppressErrors, callbackId] {
+		const bool queued = Submit([this, url, post_ids, post_data, headers, connectionTimeout, receiveTimeout, sendTimeout, suppressErrors, callbackId] {
 				std::string Result = "";
 				std::unordered_map<std::string, std::string> responseHeaders;
 				Poco::Net::HTTPResponse response(Poco::Net::HTTPResponse::HTTP_BAD_REQUEST);
@@ -718,7 +751,10 @@ namespace API
 				delete session;
 				session = nullptr;
 			}
-		).detach();
+		);
+
+		if (!queued)
+			EnqueueResult(std::string(), callbackId, false);
 
 		return true;
 	}
@@ -812,7 +848,7 @@ namespace API
 	bool Requests::impl::LaunchPatch(const std::string &url, const std::function<void(bool, std::string)> &callback, const std::string &patch_data, const std::string &content_type, std::vector<std::string> headers, long connectionTimeout, long receiveTimeout, long sendTimeout, bool suppressErrors, HMODULE pluginModule) {
 		const uint64_t callbackId = RegisterCallback(callback, pluginModule);
 
-		std::thread([this, url, patch_data, content_type, headers, connectionTimeout, receiveTimeout, sendTimeout, suppressErrors, callbackId] {
+		const bool queued = Submit([this, url, patch_data, content_type, headers, connectionTimeout, receiveTimeout, sendTimeout, suppressErrors, callbackId] {
 			std::string Result = "";
 			Poco::Net::HTTPResponse response(Poco::Net::HTTPResponse::HTTP_BAD_REQUEST);
 			Poco::Net::HTTPClientSession *session = nullptr;
@@ -848,7 +884,10 @@ namespace API
 			EnqueueResult(std::move(Result), callbackId, success);
 			delete session;
 			session = nullptr;
-		}).detach();
+		});
+
+		if (!queued)
+			EnqueueResult(std::string(), callbackId, false);
 
 		return true;
 	}
@@ -903,7 +942,7 @@ namespace API
 	{
 		const uint64_t callbackId = RegisterCallback(callback, pluginModule);
 
-		std::thread([this, url, headers, connectionTimeout, receiveTimeout, sendTimeout, suppressErrors, callbackId] {
+		const bool queued = Submit([this, url, headers, connectionTimeout, receiveTimeout, sendTimeout, suppressErrors, callbackId] {
 			std::string Result = "";
 			Poco::Net::HTTPResponse response(Poco::Net::HTTPResponse::HTTP_BAD_REQUEST);
 			Poco::Net::HTTPClientSession *session = nullptr;
@@ -933,7 +972,10 @@ namespace API
 			EnqueueResult(std::move(Result), callbackId, success);
 			delete session;
 			session = nullptr;
-		}).detach();
+		});
+
+		if (!queued)
+			EnqueueResult(std::string(), callbackId, false);
 
 		return true;
 	}
@@ -1286,6 +1328,78 @@ namespace API
 			Log::GetLog()->error("HTTP download failed: {}", exc.what());
 			return false;
 		}
+	}
+
+	bool Requests::impl::Submit(Task task)
+	{
+		std::unique_lock<std::mutex> lock(pool_mutex_);
+
+		if (stopping_)
+			return false;
+
+		// Idle workers take queued tasks first; a new worker starts only when all are busy
+		if (static_cast<int>(tasks_.size()) < idle_threads_ || (max_threads_ > 0 && active_threads_ >= max_threads_))
+		{
+			tasks_.push_back(std::move(task));
+			wake_.notify_one();
+			return true;
+		}
+
+		++active_threads_;
+		lock.unlock();
+
+		try
+		{
+			std::thread(&impl::Worker, this, std::move(task)).detach();
+			return true;
+		}
+		catch (const std::exception& error)
+		{
+			lock.lock();
+			--active_threads_;
+			Log::GetLog()->error("Failed to start a request thread - {}", error.what());
+			return false;
+		}
+	}
+
+	void Requests::impl::Worker(Task task)
+	{
+		for (;;)
+		{
+			// Each task catches its own exceptions; this keeps a stray one from ending the server
+			try
+			{
+				task();
+			}
+			catch (...)
+			{
+			}
+			task = nullptr;
+
+			std::unique_lock<std::mutex> lock(pool_mutex_);
+			++idle_threads_;
+			const bool has_task = wake_.wait_for(lock, std::chrono::seconds(30),
+				[this] { return stopping_ || !tasks_.empty(); }) && !stopping_;
+			--idle_threads_;
+
+			if (!has_task)
+			{
+				--active_threads_;
+				return;
+			}
+
+			task = std::move(tasks_.front());
+			tasks_.pop_front();
+		}
+	}
+
+	void Requests::impl::Shutdown()
+	{
+		// Not waited for: at process exit the workers are already gone
+		std::lock_guard<std::mutex> lock(pool_mutex_);
+		stopping_ = true;
+		tasks_.clear();
+		wake_.notify_all();
 	}
 
 	void Requests::impl::Update() {
