@@ -66,6 +66,11 @@ void DeleteOldLogFiles()
 	const int maxAgeInSeconds = AsaApi::Config::Value(deleteOldLogs, "MaxAge", 24) * 3600;
 
 	for (const auto& entry : std::filesystem::directory_iterator(folderPath)) {
+		// The crash context log only grows when the server crashes, so it would usually be past MaxAge
+		// by the time someone looks for it. It stays small; delete it by hand if wanted.
+		if (entry.path().filename() == "AsaApiCrashContext.log")
+			continue;
+
 		if (entry.is_regular_file()) {
 			try
 			{

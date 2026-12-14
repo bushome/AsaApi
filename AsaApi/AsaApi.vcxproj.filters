@@ -150,6 +150,9 @@
     <ClCompile Include="Core\Private\Commands.cpp">
       <Filter>Source Files\Core\Private</Filter>
     </ClCompile>
+    <ClCompile Include="Core\Private\CrashDiagnostics.cpp">
+      <Filter>Source Files\Core\Private</Filter>
+    </ClCompile>
     <ClCompile Include="Core\Private\Tools\Tools.cpp">
       <Filter>Source Files\Core\Private\Tools</Filter>
     </ClCompile>
@@ -2283,6 +2286,9 @@
       <Filter>Source Files\Core\Private\Ark</Filter>
     </ClInclude>
     <ClInclude Include="Core\Private\Commands.h">
+      <Filter>Source Files\Core\Private</Filter>
+    </ClInclude>
+    <ClInclude Include="Core\Private\CrashDiagnostics.h">
       <Filter>Source Files\Core\Private</Filter>
     </ClInclude>
     <ClInclude Include="Core\Public\ICommands.h">

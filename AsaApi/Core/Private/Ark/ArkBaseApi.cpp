@@ -17,6 +17,7 @@
 #include <vector>
 #include "Requests.h"
 #include "..\ApiConfig.h"
+#include "..\CrashDiagnostics.h"
 #include <Poco/Exception.h>
 #include <Windows.h>
 #include <minizip/unzip.h>
@@ -314,6 +315,36 @@ namespace API
 
 				if (iterator->path().lexically_normal() != normalizedSelected)
 					RemoveDirectoryNoThrow(iterator->path());
+			}
+		}
+
+		// Writes logs/AsaApiCrashContext.log when the server crashes (see CrashDiagnostics.h). Needs the
+		// offsets cache to include Global.ReportCrash; without it the server runs as before and logs why.
+		void InitCrashDiagnostics()
+		{
+			constexpr const char* report_crash = "Global.ReportCrash(_EXCEPTION_POINTERS*)";
+			const bool enabled = AsaApi::Config::Value(AsaApi::Config::Settings(), "CrashDiagnostics", true);
+			const auto log_file = std::filesystem::path(Tools::GetCurrentDir()) / "logs" / "AsaApiCrashContext.log";
+
+			const auto status = CrashDiagnostics::Initialize(enabled, Offsets::Get().HasOffset(report_crash), log_file,
+				[](LPVOID detour, LPVOID* original)
+				{
+					return AsaApi::GetHooks().SetHook("Global.ReportCrash(_EXCEPTION_POINTERS*)", detour, original);
+				});
+
+			switch (status)
+			{
+			case CrashDiagnostics::Status::MissingSymbol:
+				Log::GetLog()->warn("Crash diagnostics unavailable: {} is not in the offsets cache", report_crash);
+				break;
+			case CrashDiagnostics::Status::OpenFailed:
+				Log::GetLog()->warn("Crash diagnostics unavailable: could not open logs/AsaApiCrashContext.log");
+				break;
+			case CrashDiagnostics::Status::HookFailed:
+				Log::GetLog()->warn("Crash diagnostics unavailable: could not hook {}", report_crash);
+				break;
+			default:
+				break;
 			}
 		}
 	}
@@ -631,6 +662,7 @@ namespace API
 
 		Offsets::Get().Init(move(offsets_dump), move(bitfields_dump));
 		Sleep(10);
+		InitCrashDiagnostics();
 		AsaApi::InitHooks();
 
 		bool cacheMetadataCommitted = true;

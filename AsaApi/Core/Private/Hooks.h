@@ -41,6 +41,7 @@ namespace API
 			LPVOID  detour;
 			LPVOID* original;
 			HMODULE hOwnerModule;
+			int     diagnosticSlot{-1}; // CrashDiagnostics index entry, -1 when not tracked
 		};
 
 		bool SetHookInternalImpl(const std::string& func_name, LPVOID detour,

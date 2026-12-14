@@ -11,6 +11,7 @@
 #include <chrono>
 #include <Tools.h>
 #include "ApiConfig.h"
+#include "CrashDiagnostics.h"
 
 namespace
 {
@@ -476,6 +477,7 @@ namespace API
 			Log::GetLog()->info("[{}] Hook installed for {} (trampoline=0x{:X})", ModuleName(hOwner), func_name, reinterpret_cast<ULONG_PTR>(*original));
 
 		hook_vector.push_back(std::make_shared<Hook>(Offsets::Get().GetAddress(func_name), detour, original, hOwner));
+		hook_vector.back()->diagnosticSlot = CrashDiagnostics::TrackDetour(detour, hOwner, func_name);
 		return true;
 	}
 
@@ -587,6 +589,9 @@ namespace API
 					survivors.push_back(h);
 			}
 
+			// survivors are re-tracked when they are reinstalled below
+			for (const auto& h : hook_vector)
+				CrashDiagnostics::UntrackDetour(h->diagnosticSlot);
 			hook_vector.clear();
 
 			if (removedHook->original)

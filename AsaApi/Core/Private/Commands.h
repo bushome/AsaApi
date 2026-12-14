@@ -2,6 +2,8 @@
 
 #include <ICommands.h>
 
+#include "CrashDiagnostics.h"
+
 #include <algorithm>
 #include <exception>
 #include <memory>
@@ -118,6 +120,7 @@ namespace AsaApi
 		template <typename T, typename F>
 		static bool Guarded(const char* kind, const T& data, F&& call)
 		{
+			const API::CrashDiagnostics::Activity activity(kind, data.h_module);
 			try
 			{
 				call();

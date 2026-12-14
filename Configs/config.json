@@ -23,6 +23,7 @@
     "SuppressHttpErrors": false,
     "VerifyHttpsCertificates": false,
     "MaxRequestThreads": 0,
+    "CrashDiagnostics": true,
     "HooksDoNotThrow": false,
     "EssentialPlugins": {
       "Enable": false,

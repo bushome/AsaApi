@@ -80,6 +80,7 @@
     <ClCompile Include="Core\Private\Base.cpp" />
     <ClCompile Include="Core\Private\Cache.cpp" />
     <ClCompile Include="Core\Private\Commands.cpp" />
+    <ClCompile Include="Core\Private\CrashDiagnostics.cpp" />
     <ClCompile Include="Core\Private\Hooks.cpp" />
     <ClCompile Include="Core\Private\Logger.cpp" />
     <ClCompile Include="Core\Private\Offsets.cpp" />
@@ -104,6 +105,7 @@
     <ClInclude Include="Core\Private\ApiConfig.h" />
     <ClInclude Include="Core\Private\Cache.h" />
     <ClInclude Include="Core\Private\Commands.h" />
+    <ClInclude Include="Core\Private\CrashDiagnostics.h" />
     <ClInclude Include="Core\Private\Helpers.h" />
     <ClInclude Include="Core\Private\Hooks.h" />
     <ClInclude Include="Core\Private\IBaseApi.h" />

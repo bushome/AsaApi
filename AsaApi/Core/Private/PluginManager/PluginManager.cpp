@@ -15,6 +15,7 @@
 #include "EssentialPlugins.h"
 #include "Requests.h"
 #include "../ApiConfig.h"
+#include "../CrashDiagnostics.h"
 
 namespace API
 {
@@ -147,6 +148,7 @@ namespace API
 		HINSTANCE h_module = nullptr;
 		{
 			EssentialPlugins::LibraryLoadGuard library_guard;
+			const CrashDiagnostics::Activity activity("DLL load", nullptr, plugin_name);
 			h_module = LoadLibraryExW(wfull.c_str(), nullptr, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS | LOAD_LIBRARY_SEARCH_USER_DIRS);
 		}
 		if (h_module == nullptr)
@@ -172,6 +174,7 @@ namespace API
 
 			try
 			{
+				const CrashDiagnostics::Activity activity("plugin init", h_module, plugin_name);
 				pfn_init();
 			}
 			catch (const std::exception& error)
@@ -244,6 +247,7 @@ namespace API
 		const auto pfn_unload = reinterpret_cast<pfnPluginUnload>(reinterpret_cast<void*>(GetProcAddress((*iter)->h_module, "Plugin_Unload")));
 		if (pfn_unload != nullptr)
 		{
+			const CrashDiagnostics::Activity activity("plugin unload", (*iter)->h_module, plugin_name);
 			pfn_unload();
 		}
 
