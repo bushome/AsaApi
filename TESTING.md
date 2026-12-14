@@ -4,7 +4,7 @@ Test procedures, environments, and coverage for the fork. The environment table 
 
 ## How changes are tested
 
-1. **Reproduce first.** A fix for a crash or wrong behaviour is first reproduced on the stock AsaApi 2.11 DLL, then the same steps are run on the fixed build. A finding that could not be reproduced was withdrawn (upstream #103).
+1. **Reproduce first.** A fix for a crash or wrong behaviour is first reproduced on the stock AsaApi 2.11 DLL, then the same steps are run on the fixed build. A finding that could not be reproduced is withdrawn.
 2. **Test server.** Every build runs on a separate ASA test server before it goes live. The test server runs the live cluster's mod list and the same plugin set as the live maps, plus a few test-only plugins (listed below).
 3. **Crash detection.** On this server the game's crash handler exits with code 0 and writes nothing to the Windows event log, even on a real crash. A crash is therefore counted by a new crashstack file, not by the exit code.
 4. **Measurements.** Speed claims come from benchmarks (named in each row below), either stand-alone against real data (the server's own offsets cache files) or in game with a test plugin. Each says what it measures.
@@ -17,7 +17,7 @@ Test procedures, environments, and coverage for the fork. The environment table 
 | | Test server | Live cluster |
 |---|---|---|
 | Game | ARK: Survival Ascended dedicated server, Steam build 27074209 (2 Dec 2026). Earlier tests ran on game builds 97.18 and 97.21, as noted per test. | Same game build |
-| API | This fork's build with the async console log (#106), released as `v2.11-bb.2` | `v2.11-bb.1` (Astraeos startup log, 2 Dec 2026: fork build line, 704,620 offsets and 13,056 bitfields loaded, 26 plugins loaded) |
+| API | This fork's build with the async console log, released as `v2.11-bb.2` | `v2.11-bb.1` (Astraeos startup log, 2 Dec 2026: fork build line, 704,620 offsets and 13,056 bitfields loaded, 26 plugins loaded) |
 | Loader | AsaApiLoader 1.1.0 (bushome/AsaApiLoader) | |
 | Databases | MariaDB 12.3  for ArkShop, ArkShopUI cross-map trade and other plugins' data; SQLite for Permissions | Same |
 | VC Redist | v14.52.37029.0 | Same |
@@ -63,20 +63,20 @@ The test server runs the same set, without the server-manager helper, plus three
 
 ## What was tested
 
-### Upstream PRs carried by this fork
+### Fixes
 
-| Change | Upstream | How it was tested | Result |
+| Change | Details | How it was tested | Result |
 |---|---|---|---|
-| `map.setserverid` with a non-numeric argument | #97 | Stock DLL, RCON `map.setserverid abc`; then the fixed build | Stock: crash (unhandled C++ exception from `std::stoi` in `SetServerID`). Fixed: RCON reply "Failed to set server id - invalid stoi argument", a warning in the log, server keeps running |
-| `SuppressHttpErrors` and `DeleteOldLogs.MaxAge` read from `settings` | #98 | `MaxAge` 48 with two log files back-dated 30 h and 60 h, boot. `SuppressHttpErrors: true` with a plugin webhook pointed at a host name that doesn't resolve, then a login | Stock deletes both files and logs the HTTP error. Fixed keeps the 30 h file, deletes the 60 h one, and logs no API HTTP error |
-| Timer list thread safety, removed timers no longer fire | #99 | Regression run with PlayerLogin's timers (self-rescheduling one-shot timers and an unlimited recurring timer, 5-minute interval), unload for an hour, reload. Stand-alone logic test under ThreadSanitizer | Same timing as stock (exact 5-minute spacing, nothing while unloaded, correct first run after reload). The cross-thread race itself is not reproducible on demand; the ThreadSanitizer test is the evidence for it |
-| A default messaging manager is always available | #101 | `"DefaultMessaging": "AsaApiUtilsMod"` without that mod installed, then a player joins | Stock: crash on join. Fixed: join works, server keeps running |
-| HTTP request threads catch every exception type | #102 | Plugin webhook to a real Discord webhook, and to a host that doesn't resolve | Both handled normally. The failure it guards against (a non-Poco exception on a request thread) was not provoked |
-| `FNPCSpawnEntry::EscortClass` | #94 | See the PR | Server test evidence in the PR |
-| `BoolIdentityConcept` under `/Zc:__cplusplus` | #89 | Compile-time header fix | AsaApi and every plugin listed here build with it |
-| Script struct lookups cached per type (by Fonzie584) | #95 | Runs as part of every build since 11 Nov | No separate test |
+| `map.setserverid` with a non-numeric argument | [page](docs/changes/rcon-setserverid.md) | Stock DLL, RCON `map.setserverid abc`; then the fixed build | Stock: crash (unhandled C++ exception from `std::stoi` in `SetServerID`). Fixed: RCON reply "Failed to set server id - invalid stoi argument", a warning in the log, server keeps running |
+| `SuppressHttpErrors` and `DeleteOldLogs.MaxAge` read from `settings` | [page](docs/changes/config-settings-keys.md) | `MaxAge` 48 with two log files back-dated 30 h and 60 h, boot. `SuppressHttpErrors: true` with a plugin webhook pointed at a host name that doesn't resolve, then a login | Stock deletes both files and logs the HTTP error. Fixed keeps the 30 h file, deletes the 60 h one, and logs no API HTTP error |
+| Timer list thread safety, removed timers no longer fire | [page](docs/changes/timer-thread-safety.md) | Regression run with PlayerLogin's timers (self-rescheduling one-shot timers and an unlimited recurring timer, 5-minute interval), unload for an hour, reload. Stand-alone logic test under ThreadSanitizer | Same timing as stock (exact 5-minute spacing, nothing while unloaded, correct first run after reload). The cross-thread race itself is not reproducible on demand; the ThreadSanitizer test is the evidence for it |
+| A default messaging manager is always available | [page](docs/changes/default-messaging-manager.md) | `"DefaultMessaging": "AsaApiUtilsMod"` without that mod installed, then a player joins | Stock: crash on join. Fixed: join works, server keeps running |
+| HTTP request threads catch every exception type | [page](docs/changes/http-request-exceptions.md) | Plugin webhook to a real Discord webhook, and to a host that doesn't resolve | Both handled normally. The failure it guards against (a non-Poco exception on a request thread) was not provoked |
+| `FNPCSpawnEntry::EscortClass` | [page](docs/changes/header-fixes.md) | Plugin builds against the 304-byte UE 5.8 struct | AsaApi and every plugin listed here build with it |
+| `BoolIdentityConcept` under `/Zc:__cplusplus` | [page](docs/changes/header-fixes.md) | Compile-time header fix | AsaApi and every plugin listed here build with it |
+| Script struct lookups cached per type (by Fonzie584) | [page](docs/changes/script-struct-cache.md) | Runs as part of every build since 11 Nov | No separate test |
 
-### Remaining work (upstream #104)
+### Config, cache and timers
 
 | Change | How it was tested | Result |
 |---|---|---|
@@ -85,10 +85,12 @@ The test server runs the same set, without the server-manager helper, plus three
 | One hash lookup per offset and bitfield access | Regression boot with the combined build. Stand-alone benchmark: the real 97.21 offset keys, 20 million lookups, MSVC's hash function | About 330 ns to 170 ns per lookup |
 | vcpkg baseline (POCO 1.15.4, minizip 1.3.2, fmt 12.2.1, zlib 1.3.2) and own wide-path minizip callbacks | Cache folder deleted, boot (download and unzip), join, plugin HTTPS webhook | All passed, no HTTP or certificate warnings |
 | OpenSSL 4.1.0 | DLL version string; boot; cache download over HTTPS with verification; Discord webhook on join | `OpenSSL 4.1.0 23 Oct 2026` embedded; all passed |
-| Async recurring timers stop on unload (#100) | Stand-alone logic test under ThreadSanitizer (cancel, timeout, release before done, self-unload, counted timers, exceptions); boot and runtime regression; `plugins.unload ArkShop` / `plugins.load ArkShop` | All passed. No plugin on this cluster uses async timers, so the stop and timeout paths were not exercised in game |
+| Async recurring timers stop on unload | Stand-alone logic test under ThreadSanitizer (cancel, timeout, release before done, self-unload, counted timers, exceptions); boot and runtime regression; `plugins.unload ArkShop` / `plugins.load ArkShop` | All passed. No plugin on this cluster uses async timers, so the stop and timeout paths were not exercised in game |
 | Build warnings, nlohmann/json 3.12.0 | Clean build; the full plugin set rebuilt and run | All 28 plugins of the test server at the time loaded, including third-party plugins built against the old headers; shop buy, sell and redeem, and a Tip4serv store order worked |
 
-### Async console log (upstream #106, fork `v2.11-bb.2`)
+### Async console log
+
+Released as `v2.11-bb.2`. Details: [Console log lines written on a background thread](docs/changes/async-console-log.md).
 
 Measured with LogBench (below) on the test server, before and after, with the **same unchanged plugin binary**. 12 runs per build, covering `-oldconsole` and separate windows, console visible and minimized, 1,500 lines per run.
 
@@ -121,15 +123,15 @@ It reports median, p95, p99, maximum and mean per line, and whether a console wi
 
 ## Not covered
 
-- The timer race (#99) and the async-timer stop and timeout paths (#100) in game; the stand-alone ThreadSanitizer tests cover them.
-- A non-Poco exception on an HTTP request thread (#102).
+- The timer race and the async-timer stop and timeout paths in game; the stand-alone ThreadSanitizer tests cover them.
+- A non-Poco exception on an HTTP request thread.
 - Non-ASCII install paths (this server uses ASCII paths). The cache archive is still opened through wide-path callbacks.
 - Plugins outside this cluster's set.
 
-Discussion about the bundled spdlog/fmt: [ArkServerApi/AsaApi#105](https://github.com/ArkServerApi/AsaApi/issues/105).
+## ASA 101.x compatibility
 
-## ASA 101.x compatibility and timer follow-up
+The 101.9, 101.22 and 101.26 test caches each met all 52,746 lookups required by the corrected headers. Dedicated test-server boots on 101.22 and 101.26 matched 58,325 and 58,326 reflected member offsets respectively, with zero differences in those checks. Builds and method: [ASA 101.9 native signatures and field layouts](docs/changes/asa-101-compat.md).
 
-The 101.9, 101.22 and 101.26 test caches each met all 52,746 lookups required by the corrected headers. Dedicated test-server boots on 101.22 and 101.26 matched 58,325 and 58,326 reflected member offsets respectively, with zero differences in those checks. See [PR #114](https://github.com/ArkServerApi/AsaApi/pull/114) for the builds and methodology.
+## Async timer unload follow-up
 
-The dedicated timer build was tested separately for normal unload, a blocked callback, hot reload and failed initialization. The integrated fork revision compiled the affected sources with MSVC v145 and passed ten timer fixture runs, including late timer registration and a callback unloading its own plugin. See [PR #113](https://github.com/ArkServerApi/AsaApi/pull/113) for the dedicated build's server tests. The combined build with the updated dependencies still needs a Release x64 build and server verification.
+The dedicated timer build was tested separately for normal unload, a blocked callback, hot reload and failed initialization. The integrated fork revision compiled the affected sources with MSVC v145 and passed ten timer fixture runs, including late timer registration and a callback unloading its own plugin. Details: [Async recurring timers stop when their plugin unloads](docs/changes/async-timers-on-unload.md). The combined build with the updated dependencies still needs a Release x64 build and server verification.

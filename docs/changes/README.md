@@ -1,0 +1,36 @@
+# Changes in this fork
+
+Each change made in this fork against AsaApi 2.11 has a page here: the problem, what changed, what it means for server owners and plugin authors, and how it was tested. The repository [README](../../README.md) lists them in short; [TESTING.md](../../TESTING.md) has the test environment and the full results.
+
+New changes get a page here when they are added.
+
+## Bug fixes
+
+- [RCON `map.setserverid` with a non-numeric argument](rcon-setserverid.md)
+- [`SuppressHttpErrors` and `DeleteOldLogs.MaxAge` read from `settings`](config-settings-keys.md)
+- [Thread-safe timer list; removed timers no longer fire](timer-thread-safety.md)
+- [A default messaging manager is always available](default-messaging-manager.md)
+- [HTTP request threads catch every exception type](http-request-exceptions.md)
+- [`config.json` read once and never fatal](config-read-once.md)
+- [Async recurring timers stop when their plugin unloads](async-timers-on-unload.md)
+- [No null dereference in static destructors at shutdown](shutdown-static-destructors.md)
+
+## Performance
+
+- [Offsets cache parsed once, in a single pass](cache-single-parse.md)
+- [One hash lookup per offset and bitfield access](offset-single-lookup.md)
+- [Script struct lookups cached per type](script-struct-cache.md)
+- [Console log lines written on a background thread](async-console-log.md)
+
+## Game compatibility and headers
+
+- [ASA 101.9 native signatures and field layouts](asa-101-compat.md)
+- [Header fixes: `BoolIdentityConcept` and `FNPCSpawnEntry::EscortClass`](header-fixes.md)
+
+## Dependencies and build
+
+- [Updated dependencies, cache archive callbacks and build warnings](dependencies-and-build.md)
+
+## Known limitation
+
+- [The bundled logging library (spdlog 0.16.2 / fmt 4.1.0)](logging-library.md)
