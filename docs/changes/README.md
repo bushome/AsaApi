@@ -13,7 +13,6 @@ New changes get a page here when they are added.
 - [HTTP request threads catch every exception type](http-request-exceptions.md)
 - [`config.json` read once and never fatal](config-read-once.md)
 - [Async recurring timers stop when their plugin unloads](async-timers-on-unload.md)
-- [No null dereference in static destructors at shutdown](shutdown-static-destructors.md)
 
 ## Performance
 
@@ -30,6 +29,10 @@ New changes get a page here when they are added.
 ## Dependencies and build
 
 - [Updated dependencies, cache archive callbacks and build warnings](dependencies-and-build.md)
+
+## Defensive changes
+
+- [Defensive check in static destructors at shutdown](shutdown-static-destructors.md) (not a reproduced bug)
 
 ## Known limitation
 

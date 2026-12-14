@@ -4,7 +4,7 @@ Test procedures, environments, and coverage for the fork. The environment table 
 
 ## How changes are tested
 
-1. **Reproduce first.** A fix for a crash or wrong behaviour is first reproduced on the stock AsaApi 2.11 DLL, then the same steps are run on the fixed build. A finding that could not be reproduced is withdrawn.
+1. **Reproduce first.** A fix for a crash or wrong behaviour is first reproduced on the stock AsaApi 2.11 DLL, then the same steps are run on the fixed build. A finding that could not be reproduced is withdrawn, or kept only as a change labelled defensive.
 2. **Test server.** Every build runs on a separate ASA test server before it goes live. The test server runs the live cluster's mod list and the same plugin set as the live maps, plus a few test-only plugins (listed below).
 3. **Crash detection.** On this server the game's crash handler exits with code 0 and writes nothing to the Windows event log, even on a real crash. A crash is therefore counted by a new crashstack file, not by the exit code.
 4. **Measurements.** Speed claims come from benchmarks (named in each row below), either stand-alone against real data (the server's own offsets cache files) or in game with a test plugin. Each says what it measures.
