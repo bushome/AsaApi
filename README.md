@@ -24,6 +24,7 @@ Each change has its own page in [docs/changes](docs/changes/README.md) with the 
 - HTTP request threads catch every exception type. [Details](docs/changes/http-request-exceptions.md)
 - `config.json` is read once, and a missing or broken config no longer stops the server from starting. [Details](docs/changes/config-read-once.md)
 - Async recurring timers stop when their plugin unloads, and a plugin DLL is never freed while one of its callbacks runs. [Details](docs/changes/async-timers-on-unload.md)
+- No crash at shutdown in the timer's static destructor after a plugin has been reloaded (reproduced by Fonzie584). [Details](docs/changes/shutdown-static-destructors.md)
 
 ### Performance
 
@@ -40,10 +41,6 @@ Each change has its own page in [docs/changes](docs/changes/README.md) with the 
 ### Dependencies and build
 
 - OpenSSL 4.1.1, zlib and classic MiniZip 1.4, Expat 2.11.0, the September 2026 Detours snapshot, POCO 1.15.4 and nlohmann/json 3.12.0; the cache archive opens through the API's own wide-path callbacks; build warnings cleared, including the C4005 `_CRT_SECURE_NO_WARNINGS` warning in every plugin build. [Details](docs/changes/dependencies-and-build.md)
-
-### Defensive changes
-
-- A null check in two static destructors at shutdown. The crash it guards against was not reproduced; kept as a precaution. [Details](docs/changes/shutdown-static-destructors.md)
 
 ### Known limitation
 

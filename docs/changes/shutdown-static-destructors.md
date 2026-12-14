@@ -1,18 +1,18 @@
-# Defensive check in static destructors at shutdown
+# No crash in static destructors at shutdown
 
-**Category:** defensive change (not a reproduced bug) · **Affects:** server shutdown
+**Category:** bug fix · **Affects:** server shutdown
 
-## What the code does
+**Reproduced by:** Fonzie584
 
-When the API DLL detaches, it releases its game API object and leaves the pointer null. The timer and HTTP request singletons remove their callbacks in their destructors, through that pointer. If the C runtime ran those destructors after the detach, that would be a null dereference.
+## Problem
 
-## Testing so far
+When the API DLL detaches, it releases its game API object and leaves the pointer null. The C runtime runs static destructors after that, and both the timer and the HTTP request singletons then used that pointer to remove their callbacks. Once the timer singleton has been created, shutting the server down crashes with an access violation (`0xC0000005`) in `API::Timer::~Timer`.
 
-A clean shutdown on the stock 2.11 DLL exited normally, with no application error in the Windows event log. The likely reason is that the server process ends without running these destructors in that order, so the path is never reached in practice. This was not reproduced as a crash.
+The singleton only exists after something has used the timer, for example a plugin unloaded and loaded again. A plain start and stop never creates it, which is why a first clean-shutdown test on the stock DLL didn't show the crash.
 
 ## Change
 
-The destructors skip removing their callbacks when the game API is already gone. It costs nothing when the path isn't reached and removes the risk if a future build tears down differently. It's kept as a defensive change, not listed as a fixed crash.
+The destructors skip removing their callbacks when the game API is already gone. The command list they would have touched is being torn down with the process anyway.
 
 ## Compatibility
 
@@ -20,4 +20,14 @@ No change for plugins.
 
 ## How to verify it yourself
 
-Stop the server (RCON `DoExit`) with a plugin loaded that uses API timers or HTTP requests, on the stock DLL and on this fork. Both should exit cleanly; check Windows Event Viewer > Windows Logs > Application for an "Application Error" naming `ArkAscendedServer.exe`. If you ever see one on stock at shutdown, please report it.
+Run on a test server, never live.
+
+1. Start the server on the stock AsaApi 2.11.
+2. Unload and load a plugin (`plugins.unload <name>`, then `plugins.load <name>`), or load any plugin that uses API timers.
+3. Stop the server (RCON `DoExit`).
+4. **Stock:** a crash at shutdown, access violation `0xC0000005` in `API::Timer::~Timer`. Check the game's crash report under `ShooterGame\Saved`, or Windows Event Viewer > Windows Logs > Application for an "Application Error" naming `ArkAscendedServer.exe`.
+5. Repeat on this fork. **Fork:** the server exits normally.
+
+## Testing
+
+Reproduced on stock after a plugin unload and reload, and confirmed fixed with this change, by Fonzie584. An earlier plain start-and-stop test on stock exited cleanly, because the timer singleton hadn't been created.
