@@ -322,7 +322,19 @@ namespace API
 			// A callback earlier in this pass may have removed this timer
 			if (!data->cancelled)
 			{
-				data->callback();
+				// A throwing callback is logged; the other timers in this pass still run
+				try
+				{
+					data->callback();
+				}
+				catch (const std::exception& error)
+				{
+					Log::GetLog()->error("Timer '{}' from {} threw: {}", data->identifier.ToString(), data->moduleName.ToString(), error.what());
+				}
+				catch (...)
+				{
+					Log::GetLog()->error("Timer '{}' from {} threw an unknown exception", data->identifier.ToString(), data->moduleName.ToString());
+				}
 			}
 		}
 

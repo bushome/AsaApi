@@ -3,6 +3,7 @@
 #include <ICommands.h>
 
 #include <algorithm>
+#include <exception>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -109,8 +110,32 @@ namespace AsaApi
 				}), commands.end());
 		}
 
+		// Logs an exception thrown by a plugin's command or callback. kind names the callback type.
+		static void ReportCallbackException(const char* kind, const FString& name, HMODULE h_module, const char* what);
+
+		// Runs a plugin callback. An exception thrown out of it is logged instead of ending the server,
+		// since the game calls these from its own code without a try/catch.
+		template <typename T, typename F>
+		static bool Guarded(const char* kind, const T& data, F&& call)
+		{
+			try
+			{
+				call();
+				return true;
+			}
+			catch (const std::exception& error)
+			{
+				ReportCallbackException(kind, data.command, data.h_module, error.what());
+			}
+			catch (...)
+			{
+				ReportCallbackException(kind, data.command, data.h_module, nullptr);
+			}
+			return false;
+		}
+
 		template <typename T, typename... Args>
-		bool CheckCommands(const FString& message, const std::vector<std::shared_ptr<T>>& commands, Args&&... args)
+		bool CheckCommands(const char* kind, const FString& message, const std::vector<std::shared_ptr<T>>& commands, Args&&... args)
 		{
 			TArray<FString> parsed;
 			message.ParseIntoArray(parsed, L" ", true);
@@ -127,7 +152,8 @@ namespace AsaApi
 			{
 				if (command && command->callback && command_text.Compare(command->command, ESearchCase::IgnoreCase) == 0)
 				{
-					command->callback(std::forward<Args>(args)...);
+					// Handled either way: a command that threw still isn't passed on to the game
+					Guarded(kind, *command, [&] { command->callback(std::forward<Args>(args)...); });
 
 					return true;
 				}

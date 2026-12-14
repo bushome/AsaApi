@@ -4,6 +4,8 @@
 
 #include "IBaseApi.h"
 
+#include <Logger/Logger.h>
+
 namespace
 {
 	HMODULE ModuleFromAddress(void* address)
@@ -16,10 +18,35 @@ namespace
 
 		return h_module;
 	}
+
+	std::string ModuleFileName(HMODULE h_module)
+	{
+		char path[MAX_PATH]{};
+		if (!h_module || !GetModuleFileNameA(h_module, path, MAX_PATH))
+			return "an unknown module";
+
+		const std::string full(path);
+		const auto slash = full.find_last_of("\\/");
+		return slash != std::string::npos ? full.substr(slash + 1) : full;
+	}
 }
 
 namespace AsaApi
 {
+	void Commands::ReportCallbackException(const char* kind, const FString& name, HMODULE h_module, const char* what)
+	{
+		try
+		{
+			if (what)
+				Log::GetLog()->error("{} '{}' from {} threw: {}", kind, name.ToString(), ModuleFileName(h_module), what);
+			else
+				Log::GetLog()->error("{} '{}' from {} threw an unknown exception", kind, name.ToString(), ModuleFileName(h_module));
+		}
+		catch (...)
+		{
+		}
+	}
+
 	void Commands::AddChatCommand(const FString& command,
 		const std::function<void(AShooterPlayerController*, FString*, int, int)>&callback)
 	{
@@ -84,18 +111,18 @@ namespace AsaApi
 
 	bool Commands::CheckChatCommands(AShooterPlayerController* shooter_player_controller, FString* message, int mode, int platform)
 	{
-		return CheckCommands<ChatCommand>(*message, chat_commands_, shooter_player_controller, message, mode, platform);
+		return CheckCommands<ChatCommand>("Chat command", *message, chat_commands_, shooter_player_controller, message, mode, platform);
 	}
 
 	bool Commands::CheckConsoleCommands(APlayerController* a_player_controller, FString* cmd, bool write_to_log)
 	{
-		return CheckCommands<ConsoleCommand>(*cmd, console_commands_, a_player_controller, cmd, write_to_log);
+		return CheckCommands<ConsoleCommand>("Console command", *cmd, console_commands_, a_player_controller, cmd, write_to_log);
 	}
 
 	bool Commands::CheckRconCommands(RCONClientConnection* rcon_client_connection, RCONPacket* rcon_packet,
 		UWorld* u_world)
 	{
-		return CheckCommands<RconCommand>(rcon_packet->Body, rcon_commands_, rcon_client_connection, rcon_packet,
+		return CheckCommands<RconCommand>("RCON command", rcon_packet->Body, rcon_commands_, rcon_client_connection, rcon_packet,
 			u_world);
 	}
 
@@ -106,7 +133,7 @@ namespace AsaApi
 		{
 			if (data && data->callback)
 			{
-				data->callback(delta_seconds);
+				Guarded("Tick callback", *data, [&] { data->callback(delta_seconds); });
 			}
 		}
 	}
@@ -118,7 +145,7 @@ namespace AsaApi
 		{
 			if (data && data->callback)
 			{
-				data->callback();
+				Guarded("Timer callback", *data, [&] { data->callback(); });
 			}
 		}
 	}
@@ -138,7 +165,10 @@ namespace AsaApi
 		{
 			if (data && data->callback)
 			{
-				prevent_default |= data->callback(player_controller, message, mode, platform, spam_check, command_executed);
+				Guarded("Chat message callback", *data, [&]
+				{
+					prevent_default |= data->callback(player_controller, message, mode, platform, spam_check, command_executed);
+				});
 			}
 		}
 
