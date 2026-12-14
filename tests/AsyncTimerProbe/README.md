@@ -19,11 +19,11 @@ Its own unload removes only the RCON command and leaves the timers to the API, s
 
 ## Checks
 
-| Steps | Stock AsaApi 2.11 | This fork |
+| Steps | Stock AsaApi 2.11 (expected from its code) | This fork |
 |---|---|---|
 | Load the probe, wait for a tick, `plugins.unload AsyncTimerProbe` | Ticks keep appearing in the log after the unload (the timer runs on in the freed DLL; the server can crash) | No ticks after the unload |
 | `AsyncTimerProbe.Run short`, then unload within 4 seconds | Callback keeps running into freed code | Unload waits for the callback to finish (up to 5 s), then completes |
-| `AsyncTimerProbe.Run timeout`, then unload | As above | After 5 s the plugin is unloaded but its DLL stays in memory, with a warning; loading it again before a restart is refused |
+| `AsyncTimerProbe.Run timeout`, then unload | As above | After 5 s the plugin is unloaded but its DLL stays in memory, with a warning; a replacement DLL stays staged until the server restarts |
 | Put a `fail-init.txt` containing `short` or `timeout` next to the DLL, then load | The failed load frees the DLL under a running callback | The callback is waited for, or the DLL is kept, as above |
 
 Remove the probe and any `fail-init.txt` when you're done.
