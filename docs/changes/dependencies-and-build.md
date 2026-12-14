@@ -22,6 +22,15 @@ The vcpkg MiniZip port stopped building its Windows file layer (`iowin32`) in 1.
 
 The API version stays 2.11, so plugins' `MinApiVersion` checks work as before.
 
+## How to verify it yourself
+
+Run on a test server, never live. Our runs used ASA Steam builds from game 97.18 to 101.26 with AsaApi 2.11; the steps hold on any build where the functions involved are unchanged.
+
+1. OpenSSL: in a PowerShell window, `Select-String -Path AsaApi.dll -Pattern 'OpenSSL 4' -SimpleMatch` (or check the version of `libssl-4-x64.dll` under Properties > Details).
+2. Cache archive: stop the server, delete the API's cache folder, start again. The cache downloads and unzips, and the server reaches `InitGame`.
+3. HTTPS: a plugin webhook posts with no HTTP or certificate warnings in the API log.
+4. Startup log: the line after `ARK:SA Api V2.11` shows the fork build.
+
 ## Testing
 
 Cache folder deleted, then boot (download and unzip), a player join and a plugin HTTPS webhook: all passed, with no HTTP or certificate warnings. The full plugin set was rebuilt and run with the json and warning changes, including third-party plugins built against the old headers. Non-ASCII install paths were not tested. See [TESTING.md](../../TESTING.md#config-cache-and-timers).

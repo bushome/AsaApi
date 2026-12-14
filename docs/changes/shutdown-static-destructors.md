@@ -14,6 +14,12 @@ The destructors skip removing their callbacks when the game API is already gone.
 
 No change for plugins.
 
+## How to verify it yourself
+
+This shows up only at process exit and only intermittently, so it can't be reproduced reliably. It was found and verified by reading the code.
+
+What you can check: stop the server (RCON `DoExit`) with a plugin loaded that uses API timers or HTTP requests. On the fork, no new crash report appears under `ShooterGame\Saved` at shutdown.
+
 ## Testing
 
 No separate test: the change only touches the shutdown path, after every plugin has unloaded. It is part of every build of this fork since it was added.

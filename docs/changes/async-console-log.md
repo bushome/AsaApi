@@ -19,6 +19,12 @@ The console sink copies the formatted line into a queue, and a worker thread wri
 
 Plugins keep using the spdlog 0.16 sink interface they compile against, so no plugin needs rebuilding.
 
+## How to verify it yourself
+
+Run on a test server, never live. Our runs used ASA Steam builds from game 97.18 to 101.26 with AsaApi 2.11; the steps hold on any build where the functions involved are unchanged.
+
+Use the benchmark plugin in [tests/LogBench](../../tests/LogBench/README.md): run it on the stock DLL and on this fork with the same plugin binary and the same console setup, then compare the `plugin` and `console` rows. `"AsyncConsoleLog": false` under `settings` gives the old behaviour on the fork, so you can also compare on one build.
+
 ## Testing
 
 Measured with a logging benchmark plugin on the test server, before and after, with the same unchanged plugin binary: 12 runs per build, covering `-oldconsole` and separate windows, console visible and minimised, 1,500 lines per run.

@@ -21,6 +21,21 @@ The file is read once, and every setting is looked up through a helper that fall
 
 A correct `config.json` behaves exactly as before. Every setting is still read during startup only, so reading the file once does not change when a setting takes effect. `GetConfig()` keeps its signature and returns an empty object, not `false`, when the file can't be used.
 
+## How to verify it yourself
+
+Run on a test server, never live. Our runs used ASA Steam builds from game 97.18 to 101.26 with AsaApi 2.11; the steps hold on any build where the functions involved are unchanged.
+
+Keep a copy of your `config.json`, then try each case on the stock DLL and on this fork:
+
+| Case | Stock | Fork |
+|---|---|---|
+| Delete one comma in `config.json` | The loader reports `Critical Loading Error!`; nothing in the API log | The server starts; the API log names the syntax error with line and column |
+| Replace the file's content with `{ }` | Same failure | Starts on defaults, with a warning that `settings` is missing |
+| Rename `config.json` | Same failure | Starts on defaults, with a warning that the file is missing |
+| Your real file | Starts | Starts, same behaviour |
+
+Restore your file afterwards.
+
 ## Testing
 
 Stock DLL and this fork with a deleted comma, `{ }` (no `settings`), the file renamed, and the real file: the stock DLL aborted in all three broken cases with nothing in the API log; this fork booted and logged the cause. The real file behaved as before. See [TESTING.md](../../TESTING.md#config-cache-and-timers).

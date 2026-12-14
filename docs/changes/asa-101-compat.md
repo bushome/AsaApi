@@ -87,6 +87,15 @@ UVictoryCore.IsChildOfClassesSoftRefT<AShooterWeapon>(TSubclassOf<UObject>,TArra
 
 The exported AsaApi functions stay compatible with 2.11. Plugins that use the changed inline wrappers need to be rebuilt against these headers, with their call sites updated where a signature changed. Use an offsets cache that matches the dedicated server executable and has been checked against these headers.
 
+## How to verify it yourself
+
+What you can check without special tools:
+
+1. Start the server on this fork with a cache that matches your dedicated server build. The API logs no missing-symbol errors for the wrappers listed above.
+2. Rebuild a plugin that uses one of the changed wrappers against these headers. Code that calls a retired declaration fails to compile with an error naming it, instead of calling a function that no longer exists.
+
+The header changes were checked against the dedicated executable with tooling that isn't published.
+
 ## Testing
 
 The header changes were checked against the dedicated executable's disassembly: argument setup and field accesses were traced to confirm what the native code expects and which object owns each field. Reflected calls were checked against Unreal's compiled function descriptors.

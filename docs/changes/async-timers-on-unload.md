@@ -19,6 +19,12 @@ An async recurring timer started a detached thread that kept no record of its id
 
 `Timer.h` gains one private, non-exported declaration; the class layout is unchanged, so plugins don't need rebuilding.
 
+## How to verify it yourself
+
+Run on a test server, never live. Our runs used ASA Steam builds from game 97.18 to 101.26 with AsaApi 2.11; the steps hold on any build where the functions involved are unchanged.
+
+Use the probe plugin in [tests/AsyncTimerProbe](../../tests/AsyncTimerProbe/README.md). Its README has the steps and the expected result on the stock DLL and on this fork: unload during an idle timer, during a short callback, during a callback longer than the 5-second wait, and during a failed load.
+
 ## Testing
 
 A stand-alone logic test under ThreadSanitizer covers cancel, timeout, release before done, self-unload, counted timers and exceptions. In game: boot and runtime regression and `plugins.unload` / `plugins.load` of a plugin. A dedicated build was also tested for normal unload, a blocked callback, hot reload and failed initialisation. No plugin on the test cluster uses async timers, so the stop and timeout paths were not exercised in game. See [TESTING.md](../../TESTING.md#config-cache-and-timers).

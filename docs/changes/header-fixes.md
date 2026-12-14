@@ -16,6 +16,11 @@ Plugins that use `FNPCSpawnEntry` should be rebuilt against these headers.
 
 Also merged into upstream AsaApi after 2.11.
 
+## How to verify it yourself
+
+1. Build any plugin against these headers with `/Zc:__cplusplus` (and C++20). **Stock 2.11 headers:** C2086 / C7571 on `BoolIdentityConcept`. **Fork:** builds.
+2. In a plugin, `static_assert(sizeof(FNPCSpawnEntry) == 304);` compiles against these headers (UE 5.8 game builds).
+
 ## Testing
 
 AsaApi and every plugin on the test cluster build with these headers. See [TESTING.md](../../TESTING.md#fixes).
