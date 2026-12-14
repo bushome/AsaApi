@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{0818DA20-F5C5-4FDD-A4EA-838CA87712DC}</ProjectGuid>
+    <Keyword>Win32Proj</Keyword>
+    <RootNamespace>AsyncTimerProbe</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <PlatformToolset>v145</PlatformToolset>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <WholeProgramOptimization>false</WholeProgramOptimization>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <PropertyGroup>
+    <AsyncTimerProbeAsaApiDir Condition="'$(AsyncTimerProbeAsaApiDir)' == ''">$(UserProfile)\.codex\worktrees\asaapi-issue-100\AsaApi\</AsyncTimerProbeAsaApiDir>
+    <AsyncTimerProbeSdkRoot>$([MSBuild]::NormalizeDirectory('$(AsyncTimerProbeAsaApiDir)'))</AsyncTimerProbeSdkRoot>
+    <OutDir>$(MSBuildProjectDirectory)\out\</OutDir>
+    <IntDir>$(OutDir)$(Platform)\</IntDir>
+  </PropertyGroup>
+  <PropertyGroup Label="Vcpkg">
+    <VcpkgEnableManifest>true</VcpkgEnableManifest>
+    <VcpkgUseStatic>true</VcpkgUseStatic>
+    <VcpkgUseMD>true</VcpkgUseMD>
+    <VcpkgTriplet>x64-windows-static-md</VcpkgTriplet>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <PreprocessorDefinitions>NDEBUG;_WINDOWS;_USRDLL;_SILENCE_ALL_CXX17_DEPRECATION_WARNINGS;_SILENCE_ALL_CXX20_DEPRECATION_WARNINGS;_DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard>stdcpp20</LanguageStandard>
+      <ExceptionHandling>SyncCThrow</ExceptionHandling>
+      <ConformanceMode>true</ConformanceMode>
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalIncludeDirectories>$(AsyncTimerProbeSdkRoot)AsaApi\Core\Public;$(AsyncTimerProbeSdkRoot)AsaApi\Core\Public\API\UE;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalDependencies>$(AsyncTimerProbeSdkRoot)out_lib\AsaApi.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="src\Main.cpp" />
+    <None Include="configs\PluginInfo.json" />
+    <None Include="vcpkg.json" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <Target Name="BuildMatchingAsaApi" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true'">
+    <Error Condition="!Exists('$(AsyncTimerProbeSdkRoot)AsaApi\AsaApi.vcxproj')" Text="Issue #100 AsaApi project not found under $(AsyncTimerProbeAsaApiDir). Set AsyncTimerProbeAsaApiDir to the local issue #100 worktree." />
+    <MSBuild Projects="$(AsyncTimerProbeSdkRoot)AsaApi\AsaApi.vcxproj"
+             Targets="Build"
+             Properties="Configuration=$(Configuration);Platform=$(Platform);SolutionDir=$(AsyncTimerProbeSdkRoot);BuildingInsideVisualStudio=false;BuildProjectReferences=true"
+             RemoveProperties="SolutionName;SolutionFileName;SolutionPath;SolutionExt;OutDir;IntDir" />
+    <Error Condition="!Exists('$(AsyncTimerProbeSdkRoot)out_lib\AsaApi.lib')" Text="The issue #100 AsaApi build did not produce $(AsyncTimerProbeSdkRoot)out_lib\AsaApi.lib." />
+  </Target>
+  <Target Name="StageAsyncTimerProbe" AfterTargets="Build">
+    <MakeDir Directories="$(OutDir)AsyncTimerProbe" />
+    <Copy SourceFiles="$(TargetPath);$(TargetDir)$(TargetName).pdb;$(MSBuildProjectDirectory)\configs\PluginInfo.json" DestinationFolder="$(OutDir)AsyncTimerProbe" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

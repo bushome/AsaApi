@@ -1,0 +1,29 @@
+# LogBench (ASA) - test servers only
+
+Times what one log line costs the thread that writes it, on AsaApi's bundled spdlog 0.16.2 / fmt 4.1.0. Used to measure the
+async console log change ([docs/changes/async-console-log.md](../../docs/changes/async-console-log.md)). For test servers only, not live servers.
+
+Build `LogBench.sln` (Release | x64) from this folder; it uses this repository's API headers and import library
+(build the API first, or set `AsaApiDir` to another checkout). Copy `out\LogBench\` to
+`ArkApi\Plugins\` on the test server, then over RCON:
+
+```
+LogBench.Run            500 lines x 3 rounds per logger
+LogBench.Run 1000 5     lines (1-5000) and rounds (1-10), lines x rounds at most 10000
+```
+
+Each round writes the lines through six loggers on the calling thread (the game thread for RCON) and times each call:
+`null` (formatting only), `console` (API console sink), `file` (API log file, no flush), `file+flush` (flushed every
+line), `plugin` (what every plugin's `Log::GetLog()` does: console + file, flushed every line) and `async` (spdlog's
+async logger on the same sinks: time to queue the line). The table goes to the RCON reply and to the API log, with
+whether a console window was attached. The bench writes its lines to the API log too, so a long run can rotate
+older log files out (1 MB x 5).
+
+## Comparing two builds
+
+To see the async console change yourself: run `LogBench.Run 1500 1` a few times on the stock API build, then the same
+on this fork's build, with the same LogBench DLL and the same console setup (visible or minimised, `-oldconsole` or not).
+Compare the `plugin` and `console` rows. Set `"AsyncConsoleLog": false` under `settings` in the API's `config.json` to
+get the old behaviour on this fork's build.
+
+Remove LogBench from `ArkApi\Plugins\` when you're done.

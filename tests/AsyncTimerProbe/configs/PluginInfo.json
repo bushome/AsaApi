@@ -1,0 +1,7 @@
+{
+  "FullName": "AsyncTimerProbe",
+  "Description": "ASA test server probe for recurring timer cleanup during plugin teardown",
+  "Version": 1.1,
+  "MinApiVersion": 2.11,
+  "Dependencies": []
+}

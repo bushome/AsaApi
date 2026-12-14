@@ -1,0 +1,7 @@
+{
+  "FullName": "LogBench",
+  "Description": "Test servers only: times what one log line costs the thread that writes it (LogBench.Run over RCON)",
+  "Version": 1.0,
+  "MinApiVersion": 2.11,
+  "Dependencies": []
+}
