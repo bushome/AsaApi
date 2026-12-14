@@ -66,6 +66,10 @@ The API writes two kinds of logs:
 - Community member TheMollusk has provided a template Visual Studio project [here](https://github.com/MolluskARK/ASA-Plugin-Template).
 - Community member AuxJackDev has provided a plugin template for using msvc-wine to cross-build plugins from Linux [here](https://github.com/AuxJackDev/asa-plugin-template-linux).
 
+## AI assistance
+
+The code reviews and the changes in this fork were done with the help of AI models: Claude Opus 5.5 and GPT 6.2 Sol. Every change is checked and tested on a test server before release; the results and the steps to check them yourself are in [docs/changes](docs/changes/README.md) and [TESTING.md](TESTING.md).
+
 ## History and credits
 
 AsaApi was originally developed under the GSH organization's GitHub. From March 18th 2024 it was maintained by the `ArkServerApi` organization, made up of original contributors, which publishes the upstream project. AsaApi is heavily modified from the original ASE Server API by Michidu ([Michidu/ARK-Server-API](https://github.com/Michidu/ARK-Server-API)). This fork builds on their work; changes by other contributors are credited on their pages in [docs/changes](docs/changes/README.md).
