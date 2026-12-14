@@ -4,7 +4,8 @@ name: Release
 # loader from the AsaApiLoader fork's release, and publishes a zip whose root
 # is the server's Win64 folder.
 # Push a tag named v<fork_build> (for example v2.11-bb.1) to publish;
-# "Run workflow" on the Actions tab builds the zip without publishing.
+# "Run workflow" on the Actions tab builds it and creates a draft release for that
+# tag (not public until you publish it; publishing creates the tag on the built commit).
 
 on:
   push:
@@ -112,18 +113,13 @@ jobs:
           "zip=$zip" >> $env:GITHUB_OUTPUT
           Get-ChildItem -Recurse $root | Select-Object FullName, Length | Format-Table -AutoSize | Out-String -Width 200
 
-      - uses: actions/upload-artifact@v6
-        with:
-          name: AsaApi-${{ steps.label.outputs.label }}
-          path: |
-            ${{ steps.package.outputs.zip }}
-            Version.dll
-            AsaApi.lib
 
-      - name: Release
-        if: github.ref_type == 'tag'
+      - name: Release (draft when run by hand)
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v${{ steps.label.outputs.label }}
+          target_commitish: ${{ github.sha }}
+          draft: ${{ github.ref_type != 'tag' }}
           name: AsaApi ${{ steps.label.outputs.label }}
           body_path: AsaApi/packaging/RELEASE_NOTES.md
           files: |
