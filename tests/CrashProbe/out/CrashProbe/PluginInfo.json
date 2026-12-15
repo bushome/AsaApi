@@ -1,0 +1,7 @@
+{
+  "FullName": "CrashProbe",
+  "Description": "ASA test server probe that crashes the server on request, to check AsaApi's crash diagnostics",
+  "Version": 1.0,
+  "MinApiVersion": 2.11,
+  "Dependencies": []
+}
