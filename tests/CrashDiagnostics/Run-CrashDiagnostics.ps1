@@ -1,6 +1,19 @@
-# Builds and runs the crash diagnostics test. Run from a Developer PowerShell for VS 2026 (needs cl.exe).
+# Builds and runs the crash diagnostics test. Needs Visual Studio with the C++ desktop workload.
 $ErrorActionPreference = 'Stop'
 
+# The test needs the x64 compiler. A plain Developer PowerShell starts with the x86 one, so switch if needed.
+if ($env:VSCMD_ARG_TGT_ARCH -ne 'x64') {
+    $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+    if (-not (Test-Path $vswhere)) {
+        throw 'Visual Studio was not found. Install it with the C++ desktop workload, or run this from an x64 Native Tools prompt.'
+    }
+    $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+    if (-not $vs) {
+        throw 'No Visual Studio install with the x64 C++ tools was found.'
+    }
+    Import-Module (Join-Path $vs 'Common7\Tools\Microsoft.VisualStudio.DevShell.dll')
+    Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -Arch amd64 -HostArch amd64 | Out-Null
+}
 Get-Command cl.exe -ErrorAction Stop | Out-Null
 $private = Join-Path $PSScriptRoot '..\..\AsaApi\Core\Private'
 $harness = Join-Path $PSScriptRoot 'CrashDiagnosticsTests.cpp'
