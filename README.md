@@ -70,6 +70,8 @@ The API writes two kinds of logs:
 
 The code reviews and the changes in this fork were done with the help of AI models: Claude Opus 5.5 and GPT 6.2 Sol. Every change is tested privately on a separate test server first, then runs on the maintainer's live production cluster, where it gets further review under real player load before and after release. The results and the steps to check them yourself are in [docs/changes](docs/changes/README.md) and [TESTING.md](TESTING.md).
 
+The coding conventions and the review and testing process are documented in [bushome/standards](https://github.com/bushome/standards).
+
 ## History and credits
 
 AsaApi was originally developed under the GSH organization's GitHub. From March 18th 2024 it was maintained by the `ArkServerApi` organization, made up of original contributors, which publishes the upstream project. AsaApi is heavily modified from the original ASE Server API by Michidu ([Michidu/ARK-Server-API](https://github.com/Michidu/ARK-Server-API)). This fork builds on their work; changes by other contributors are credited on their pages in [docs/changes](docs/changes/README.md).
