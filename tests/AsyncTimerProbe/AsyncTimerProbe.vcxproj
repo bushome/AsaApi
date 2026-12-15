@@ -22,7 +22,7 @@
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
   <PropertyGroup>
-    <AsyncTimerProbeAsaApiDir Condition="'$(AsyncTimerProbeAsaApiDir)' == ''">$(UserProfile)\.codex\worktrees\asaapi-issue-100\AsaApi\</AsyncTimerProbeAsaApiDir>
+    <AsyncTimerProbeAsaApiDir Condition="'$(AsyncTimerProbeAsaApiDir)' == ''">$(MSBuildProjectDirectory)\..\..\</AsyncTimerProbeAsaApiDir>
     <AsyncTimerProbeSdkRoot>$([MSBuild]::NormalizeDirectory('$(AsyncTimerProbeAsaApiDir)'))</AsyncTimerProbeSdkRoot>
     <OutDir>$(MSBuildProjectDirectory)\out\</OutDir>
     <IntDir>$(OutDir)$(Platform)\</IntDir>
@@ -56,12 +56,12 @@
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <Target Name="BuildMatchingAsaApi" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true'">
-    <Error Condition="!Exists('$(AsyncTimerProbeSdkRoot)AsaApi\AsaApi.vcxproj')" Text="Issue #100 AsaApi project not found under $(AsyncTimerProbeAsaApiDir). Set AsyncTimerProbeAsaApiDir to the local issue #100 worktree." />
+    <Error Condition="!Exists('$(AsyncTimerProbeSdkRoot)AsaApi\AsaApi.vcxproj')" Text="AsaApi project not found under $(AsyncTimerProbeAsaApiDir). Set AsyncTimerProbeAsaApiDir to an AsaApi checkout." />
     <MSBuild Projects="$(AsyncTimerProbeSdkRoot)AsaApi\AsaApi.vcxproj"
              Targets="Build"
              Properties="Configuration=$(Configuration);Platform=$(Platform);SolutionDir=$(AsyncTimerProbeSdkRoot);BuildingInsideVisualStudio=false;BuildProjectReferences=true"
              RemoveProperties="SolutionName;SolutionFileName;SolutionPath;SolutionExt;OutDir;IntDir" />
-    <Error Condition="!Exists('$(AsyncTimerProbeSdkRoot)out_lib\AsaApi.lib')" Text="The issue #100 AsaApi build did not produce $(AsyncTimerProbeSdkRoot)out_lib\AsaApi.lib." />
+    <Error Condition="!Exists('$(AsyncTimerProbeSdkRoot)out_lib\AsaApi.lib')" Text="The AsaApi build did not produce $(AsyncTimerProbeSdkRoot)out_lib\AsaApi.lib." />
   </Target>
   <Target Name="StageAsyncTimerProbe" AfterTargets="Build">
     <MakeDir Directories="$(OutDir)AsyncTimerProbe" />
