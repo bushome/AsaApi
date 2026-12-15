@@ -33,6 +33,17 @@ namespace
 
 namespace AsaApi
 {
+	std::string Commands::ModuleLabel(HMODULE h_module)
+	{
+		if (!h_module)
+			return {};
+
+		std::string name = ModuleFileName(h_module);
+		if (const auto dot = name.find('.'); dot != std::string::npos)
+			name.resize(dot);
+		return name;
+	}
+
 	void Commands::ReportCallbackException(const char* kind, const FString& name, HMODULE h_module, const char* what)
 	{
 		try

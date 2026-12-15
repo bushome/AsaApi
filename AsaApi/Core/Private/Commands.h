@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <exception>
 #include <memory>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -50,19 +51,27 @@ namespace AsaApi
 		void RemoveAllCommandsFromModule(HMODULE h_module);
 
 	private:
+		// Plugin file name without folder or extension, e.g. ArkShop; empty if unknown
+		static std::string ModuleLabel(HMODULE h_module);
+
 		template <typename T>
 		struct Command
 		{
 			Command(FString command, std::function<T> callback, HMODULE h_module)
 				: command(std::move(command)),
 				callback(std::move(callback)),
-				h_module(h_module)
+				h_module(h_module),
+				plugin(ModuleLabel(h_module)),
+				label(this->command.ToString())
 			{
 			}
 
 			FString command;
 			std::function<T> callback;
 			HMODULE h_module;
+			// Worked out once here, so a crash report can name the plugin and command without doing any work
+			std::string plugin;
+			std::string label;
 		};
 
 		using ChatCommand = Command<void(AShooterPlayerController*, FString*, int, int)>;
@@ -120,7 +129,7 @@ namespace AsaApi
 		template <typename T, typename F>
 		static bool Guarded(const char* kind, const T& data, F&& call)
 		{
-			const API::CrashDiagnostics::Activity activity(kind, data.h_module);
+			const API::CrashDiagnostics::Activity activity(kind, data.h_module, data.plugin, data.label);
 			try
 			{
 				call();

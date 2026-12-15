@@ -16,7 +16,7 @@ CrashProbe.Crash hook      crash inside its AGameState.DefaultTimer() hook withi
 
 | Command | `AsaApiCrashContext.log` gets an entry with |
 |---|---|
-| `CrashProbe.Crash command` | `Active RCON command plugin=unknown base=0x...`, `Exception code=0xc0000005`, and stack frames, one of them in CrashProbe's image |
+| `CrashProbe.Crash command` | `Active RCON command plugin=CrashProbe base=0x... callback=CrashProbe.Crash`, `Exception code=0xc0000005`, and stack frames in CrashProbe's image |
 | `CrashProbe.Crash hook` | `Exception code=0xc0000005` and a stack frame labelled `registered detour plugin=CrashProbe target=AGameState.DefaultTimer()` |
 
 Each time, the engine's own crash handling still runs afterwards as it would without AsaApi (crash report, minidump,
