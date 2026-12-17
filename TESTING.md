@@ -140,4 +140,14 @@ The dedicated timer build was tested separately for normal unload, a blocked cal
 
 On 17 December 2026 a running ASA 102.6 server emitted a real login crash context report (native exception 0xc06d007e). It included registered DinoUtilities, PlayerLogin and other login detours, with their targets and module-relative frame addresses. The subsequent investigation found a Permissions DLL load failure (error 127); installing the correct ASA Permissions DLL restored loading and the login test. This demonstrates useful crash reporting; it does not constitute a full 3.0 release build or synthetic probe run.
 
-The 3.0 fork label keeps the numeric API compatibility value at 2.11. The combined candidate build, nonfatal callback/HTTP worker checks, core plugin regression and actual release package verification are still pending. Follow the [3.0 release checklist](docs/changes/asaapi-3.0.md) and [test-only CrashProbe instructions](tests/CrashProbe/README.md).
+The 3.0 fork label keeps the numeric API compatibility value at 2.11. On 17 December the Release/x64 candidate built successfully (DLL product version 3.0, file version 3.0.0.0); the server startup version matched. CrashProbe 1.1 was subsequently built using the existing SDK import library. A toolchain internal linker failure during an unwanted nested API rebuild left the local API output incomplete, so continue using the successful deployed DLL until the API is rebuilt separately for packaging. The HTTP worker, core plugin regression and actual release package verification are still pending. Follow the [3.0 release checklist](docs/changes/asaapi-3.0.md) and [test-only CrashProbe instructions](tests/CrashProbe/README.md).
+
+### CrashProbe 1.1: nonfatal exception containment (17 December 2026)
+
+| Server log time | Test | Observed result |
+|---|---|---|
+| 23:27 | `CrashProbe.Throw standard` | RCON command `CrashProbe.Throw` from CrashProbe.dll logged `CrashProbe requested standard exception`. Subsequent `CrashProbe.Ping` replied `CrashProbe alive`. |
+| 23:29 | `CrashProbe.Throw unknown` | RCON command `CrashProbe.Throw` from CrashProbe.dll logged an unknown exception. Subsequent ping replied `CrashProbe alive`. |
+| 23:31 | `CrashProbe.Throw timer` | RCON replied `One-shot timer exception armed.`; timer callback `CrashProbe.ThrowTimer` from CrashProbe.dll logged `CrashProbe requested timer exception`. Subsequent ping replied `CrashProbe alive`. |
+
+All three exception cases passed: the two RCON exceptions and one-shot timer exception were contained and logged, and normal RCON dispatch continued after each. Times are as shown in the supplied server logs.

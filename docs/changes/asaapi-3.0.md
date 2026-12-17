@@ -40,9 +40,10 @@ The source includes a standalone crash-diagnostics harness and a test-only Crash
 
 Recorded historical tests are in [TESTING.md](../../TESTING.md). The 17 December real crash context establishes that diagnostics emitted a report with useful hook labels on a running server, not that every synthetic fault path was retested in the 3.0 build.
 
-- [ ] Clean Release/x64 build of AsaApi on the candidate; confirm the DLL versions and compatibility log.
+- [x] Release/x64 build of AsaApi on the candidate; confirmed DLL versions and server startup version (17 December 2026). Rebuild the local core DLL separately before packaging because the later nested probe build overwrote its local output.
 - [ ] Boot an isolated ASA test server with the matching game cache and existing plugin set (including Permissions 2.0 and ArkShop 2.0); confirm login/RCON, group lookup and ordinary shop commands work.
-- [ ] Build the updated CrashProbe and perform the nonfatal exception and loopback HTTP checks in its README; verify no missing callback results and worker retirement. Verify an ordinary HTTPS request and clean shutdown.
+- [x] Build the updated CrashProbe 1.1. Both RCON exception cases and the one-shot timer exception were contained and logged; every subsequent ping replied `CrashProbe alive`. See the recorded [test results](../../TESTING.md#crashprobe-11-nonfatal-exception-containment-17-december-2026).
+- [ ] Perform loopback HTTP tests, verify all callbacks and worker retirement, an ordinary HTTPS request, and clean shutdown after plugin unload/reload.
 - [ ] Crash diagnostics: confirm a real or deliberate test-only crash produces the expected context and the engine still writes its crash report. The earlier real crash is recorded; do not intentionally crash a live server.
 - [ ] Run the release workflow as a draft, verify the generated DLL metadata and package contents and smoke-test the actual release ZIP with the existing settings; merge the candidate and publish only after the results are documented.
 
