@@ -1,0 +1,48 @@
+# AsaApi 3.0 — independent maintenance milestone
+
+**Status: release candidate; not yet published.** The preceding published release is [2.11-bb.2](https://github.com/bushome/AsaApi/releases/tag/v2.11-bb.2).
+
+The 3.0 designation consolidates the independently maintained fork's changes, including work released before 3.0. The numeric API compatibility version stays **2.11**; no change to the plugin-facing minimum-version contract is implied by this release label. Existing ABI and header caveats remain applicable.
+
+## Cumulative improvements
+
+- Safer RCON arguments, configuration parsing, default messaging, timer cancellation and plugin reload/unload paths.
+- Faster offsets/cache verification and field lookups, cached script-struct lookup, asynchronous console output; measured results are in [TESTING.md](../../TESTING.md).
+- Updated OpenSSL 4.1.1, zlib/classic MiniZip 1.4, Expat 2.11.0, POCO 1.15.4, Detours, nlohmann/json 3.12.0 and Visual Studio 2026 build baseline.
+- ASA 101.9 native signature and field-layout fixes, with the SDK/cache compatibility caveats documented in [this change page](asa-101-compat.md).
+
+## Changes since 2.11-bb.2
+
+### C++ exception containment
+
+Chat, console and RCON command dispatch; registered tick, timer and chat-message callbacks; and regular timer callbacks catch C++ exceptions so one throwing plugin need not abort the engine's dispatch. The guard reports the exception and responsible callback/module where possible. An already executed or partially executed plugin action is not undone, and an exception caught during RCON dispatch does not automatically produce an RCON reply. This is not a recovery mechanism for access violations or other native faults. It does not guarantee independent exception handling for every callback inside a plugin or inside the HTTP result delivery loop.
+
+### HTTP requests
+
+Asynchronous request threads are reused. Idle workers retire after 30 seconds. `settings.MaxRequestThreads` caps active request workers (positive number; default 0 leaves the pool uncapped, preserving previous concurrency behavior). Requests above a positive cap wait in the queue. `settings.VerifyHttpsCertificates` enables certificate verification for plugin asynchronous requests; the default is false for compatibility. Keep it enabled when plugins and their certificates support verification. Cache-download certificate verification is separate. Unloading a plugin unregisters its outstanding HTTP result callbacks; in-flight network work may finish without invoking the unloaded plugin.
+
+### Crash diagnostics
+
+`settings.CrashDiagnostics` (default true) enables best-effort crash context in `ShooterGame\Binaries\Win64\logs\AsaApiCrashContext.log`. The log records UTC time, process/thread, native exception, stack image addresses/RVAs and, where available, registered hook owner/target or active command/callback. It is supplemental to the game's native crash reporting. In a real ASA 102.6 login crash reported on 17 December 2026, the log named DinoUtilities and PlayerLogin against the HandleNewPlayer hook, helping investigate a Permissions DLL load failure and plugin dependency issue. The report does not prove that a detour owner caused the fault.
+
+The source includes a standalone crash-diagnostics harness and a test-only CrashProbe plugin, which must not be shipped to production. See [CrashProbe instructions](../../tests/CrashProbe/README.md).
+
+## Versioning, packaging and compatibility
+
+- Startup reports `ARK:SA Api V2.11` and `Fork build 3.0`.
+- AsaApi.dll product version 3.0 and file version 3.0.0.0 derive from the fork label at build time; the release workflow rejects inconsistent settings.
+- The full ASA API ZIP is laid out for Win64 and includes the existing AsaApiLoader 1.1.0, OpenSSL 4.1.x DLLs, and Permissions 2.0 built from its pinned source revision. The loader and Permissions have their own versions.
+- Retain existing server/plugin config files and databases; review new settings against the bundled sample. Use the matching game's offsets cache.
+- Existing binaries that use changed inline wrappers may still require recompilation; OpenSSL 3.x plugins require their existing OpenSSL 3 DLLs or a rebuild against OpenSSL 4. These are existing compatibility limitations, not new changes from the 3.0 numbering.
+- Keep prior release tags/assets unchanged. Create a draft from the validated candidate using the release workflow. Publish tag `v3.0` only after verification.
+
+## Release verification
+
+Recorded historical tests are in [TESTING.md](../../TESTING.md). The 17 December real crash context establishes that diagnostics emitted a report with useful hook labels on a running server, not that every synthetic fault path was retested in the 3.0 build.
+
+- [ ] Clean Release/x64 build of AsaApi on the candidate; confirm the DLL versions and compatibility log.
+- [ ] Boot an isolated ASA test server with the matching game cache and existing plugin set (including Permissions 2.0 and ArkShop 2.0); confirm login/RCON, group lookup and ordinary shop commands work.
+- [ ] Build the updated CrashProbe and perform the nonfatal exception and loopback HTTP checks in its README; verify no missing callback results and worker retirement. Verify an ordinary HTTPS request and clean shutdown.
+- [ ] Crash diagnostics: confirm a real or deliberate test-only crash produces the expected context and the engine still writes its crash report. The earlier real crash is recorded; do not intentionally crash a live server.
+- [ ] Run the release workflow as a draft, verify the generated DLL metadata and package contents and smoke-test the actual release ZIP with the existing settings; merge the candidate and publish only after the results are documented.
+

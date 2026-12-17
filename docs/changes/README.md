@@ -4,6 +4,8 @@ Each change made in this fork against AsaApi 2.11 has a page here: the problem, 
 
 New changes get a page here when they are added.
 
+- **[AsaApi 3.0 release milestone](asaapi-3.0.md)** — cumulative changes, new diagnostics and worker pooling, compatibility and the final release verification checklist.
+
 ## Bug fixes
 
 - [RCON `map.setserverid` with a non-numeric argument](rcon-setserverid.md)

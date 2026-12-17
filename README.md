@@ -6,7 +6,9 @@ This is an independently maintained fork of [ArkServerApi/AsaApi](https://github
 
 ## Releases
 
-Releases are on this repository's [Releases](https://github.com/bushome/AsaApi/releases) page and are labelled `2.11-bb.<n>`. The API version stays 2.11, so plugins' `MinApiVersion` checks work as before, and the startup log shows the fork build on the line after `ARK:SA Api V2.11`. Install steps are in each release's notes.
+The latest published release is [2.11-bb.2](https://github.com/bushome/AsaApi/releases/tag/v2.11-bb.2). **AsaApi 3.0** is the next independent fork milestone, pending the release build and runtime smoke checks. See the [3.0 change and verification notes](docs/changes/asaapi-3.0.md).
+
+The fork release label is separate from the numeric API compatibility value. AsaApi 3.0 retains **API compatibility 2.11** so plugins' `MinApiVersion` checks keep their meaning; the startup log shows `ARK:SA Api V2.11`, followed by `Fork build 3.0`. The DLL's product version is 3.0 and file version is 3.0.0.0. Existing 2.11-bb releases remain available on the [Releases](https://github.com/bushome/AsaApi/releases) page.
 
 - **Plugin compatibility:** the exported AsaApi functions stay compatible with 2.11. Plugins that use inline wrappers changed for ASA 101.9 need to be rebuilt against these headers, with affected call sites updated. Use an offsets cache that matches the dedicated server executable and has been checked against these headers.
 - **OpenSSL:** releases ship only the OpenSSL 4 DLLs (`libssl-4-x64.dll`, `libcrypto-4-x64.dll`). Plugins built against OpenSSL 3.x need the `-3` DLLs, which are not included; they should be rebuilt against 4.x.
@@ -22,6 +24,7 @@ Each change has its own page in [docs/changes](docs/changes/README.md) with the 
 - The timer list is thread-safe, and removed timers no longer fire. [Details](docs/changes/timer-thread-safety.md)
 - A default messaging manager is always available; a missing `DefaultMessaging` target no longer crashes the server when a player joins. [Details](docs/changes/default-messaging-manager.md)
 - HTTP request threads catch every exception type. [Details](docs/changes/http-request-exceptions.md)
+- Plugin-dispatched chat, console and RCON commands, tick, timer and chat-message callbacks catch C++ exceptions and report the responsible command or module rather than letting the exception escape into the engine. [3.0 details](docs/changes/asaapi-3.0.md)
 - `config.json` is read once, and a missing or broken config no longer stops the server from starting. [Details](docs/changes/config-read-once.md)
 - Async recurring timers stop when their plugin unloads, and a plugin DLL is never freed while one of its callbacks runs. [Details](docs/changes/async-timers-on-unload.md)
 - No crash at shutdown in the timer's static destructor after a plugin has been reloaded (reproduced by Fonzie584). [Details](docs/changes/shutdown-static-destructors.md)
@@ -31,7 +34,12 @@ Each change has its own page in [docs/changes](docs/changes/README.md) with the 
 - The offsets cache is parsed once, in a single pass (verify-and-load about 1.3 s to 0.34 s). [Details](docs/changes/cache-single-parse.md)
 - Each offset and bitfield access is a single hash lookup (about 330 ns to 170 ns). [Details](docs/changes/offset-single-lookup.md)
 - Script struct lookups are cached per type (by Fonzie584). [Details](docs/changes/script-struct-cache.md)
+- HTTP request workers are reused; inactive workers retire after 30 seconds. Set `MaxRequestThreads` under `settings` to bound concurrency (default `0`, no fixed cap). HTTPS verification for plugin requests is controlled by `VerifyHttpsCertificates`. [3.0 details](docs/changes/asaapi-3.0.md)
 - Console log lines are written on a background thread (average per plugin log line 138–304 µs to 7–20 µs). `"AsyncConsoleLog": false` under `settings` restores the old behaviour. [Details](docs/changes/async-console-log.md)
+
+### Crash diagnostics
+
+- A best-effort exception context log identifies the active registered command/callback and plugin detour frames when available. It does not replace the engine's crash handling or attempt to recover access violations. [3.0 details](docs/changes/asaapi-3.0.md)
 
 ### Game compatibility and headers
 
@@ -56,10 +64,11 @@ Visual Studio 2026 (v145 toolset) with vcpkg in manifest mode. OpenSSL 4.1.1 com
 
 ## Logs
 
-The API writes two kinds of logs:
+The API writes the following logs:
 
 - `ShooterGame\Binaries\Win64\logs\ArkApi.log`: the API and plugin log.
 - `ShooterGame\Saved\Logs`: crash logs.
+- `ShooterGame\Binaries\Win64\logs\AsaApiCrashContext.log`: API exception context when `CrashDiagnostics` is enabled (default true).
 
 ## Plugin templates
 

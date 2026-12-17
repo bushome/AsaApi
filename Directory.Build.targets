@@ -1,0 +1,17 @@
+<Project>
+  <!-- Only the core API DLL is stamped; the loader and test plugins have separate identities. -->
+  <PropertyGroup Condition="'$(MSBuildProjectExtension)' == '.vcxproj' and '$(MSBuildProjectName)' == 'AsaApi' and '$(ConfigurationType)' == 'DynamicLibrary'">
+    <ApiVersionSource>$(MSBuildProjectDirectory)\Core\Private\Ark\ArkBaseApi.cpp</ApiVersionSource>
+    <ApiVersionScript>$(MSBuildThisFileDirectory)Build\GenerateApiVersion.ps1</ApiVersionScript>
+    <ApiVersionResource>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntDir)', 'AsaApi.version.rc'))</ApiVersionResource>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(ApiVersionResource)' != ''">
+    <ResourceCompile Include="$(ApiVersionResource)" />
+  </ItemGroup>
+  <Target Name="GenerateApiVersionResource" BeforeTargets="BeforeResourceCompile;ResourceCompile" Condition="'$(ApiVersionResource)' != ''">
+    <Exec Command="powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;$(ApiVersionScript)&quot; -Source &quot;$(ApiVersionSource)&quot; -Output &quot;$(ApiVersionResource)&quot;" />
+    <ItemGroup>
+      <FileWrites Include="$(ApiVersionResource)" />
+    </ItemGroup>
+  </Target>
+</Project>

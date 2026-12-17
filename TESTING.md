@@ -135,3 +135,9 @@ The 101.9, 101.22 and 101.26 test caches each met all 52,746 lookups required by
 ## Async timer unload follow-up
 
 The dedicated timer build was tested separately for normal unload, a blocked callback, hot reload and failed initialization. The integrated fork revision compiled the affected sources with MSVC v145 and passed ten timer fixture runs, including late timer registration and a callback unloading its own plugin. Details: [Async recurring timers stop when their plugin unloads](docs/changes/async-timers-on-unload.md). The combined build with the updated dependencies still needs a Release x64 build and server verification.
+
+## AsaApi 3.0 candidate verification
+
+On 17 December 2026 a running ASA 102.6 server emitted a real login crash context report (native exception 0xc06d007e). It included registered DinoUtilities, PlayerLogin and other login detours, with their targets and module-relative frame addresses. The subsequent investigation found a Permissions DLL load failure (error 127); installing the correct ASA Permissions DLL restored loading and the login test. This demonstrates useful crash reporting; it does not constitute a full 3.0 release build or synthetic probe run.
+
+The 3.0 fork label keeps the numeric API compatibility value at 2.11. The combined candidate build, nonfatal callback/HTTP worker checks, core plugin regression and actual release package verification are still pending. Follow the [3.0 release checklist](docs/changes/asaapi-3.0.md) and [test-only CrashProbe instructions](tests/CrashProbe/README.md).

@@ -1,7 +1,7 @@
 {
   "FullName": "CrashProbe",
-  "Description": "ASA test server probe that crashes the server on request, to check AsaApi's crash diagnostics",
-  "Version": 1.0,
+  "Description": "ASA test-only crash diagnostics, C++ exception and loopback HTTP request probe",
+  "Version": 1.1,
   "MinApiVersion": 2.11,
   "Dependencies": []
 }

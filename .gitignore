@@ -292,3 +292,6 @@ __pycache__/
 /out_lib
 /lookup_offsets.py
 /replace_offsets.py
+
+# Generated crash probe binaries and staging output (build the probe against the candidate).
+/tests/CrashProbe/out/
