@@ -23,6 +23,7 @@
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
   <PropertyGroup>
     <CrashProbeAsaApiDir Condition="'$(CrashProbeAsaApiDir)' == ''">$(MSBuildProjectDirectory)\..\..\</CrashProbeAsaApiDir>
+    <CrashProbeBuildAsaApi Condition="'$(CrashProbeBuildAsaApi)' == ''">false</CrashProbeBuildAsaApi>
     <CrashProbeSdkRoot>$([MSBuild]::NormalizeDirectory('$(CrashProbeAsaApiDir)'))</CrashProbeSdkRoot>
     <OutDir>$(MSBuildProjectDirectory)\out\</OutDir>
     <IntDir>$(OutDir)$(Platform)\</IntDir>
@@ -57,11 +58,12 @@
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <Target Name="BuildMatchingAsaApi" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true'">
     <Error Condition="!Exists('$(CrashProbeSdkRoot)AsaApi\AsaApi.vcxproj')" Text="AsaApi project not found under $(CrashProbeAsaApiDir). Set CrashProbeAsaApiDir to an AsaApi checkout." />
-    <MSBuild Projects="$(CrashProbeSdkRoot)AsaApi\AsaApi.vcxproj"
+    <MSBuild Condition="'$(CrashProbeBuildAsaApi)' == 'true'"
+             Projects="$(CrashProbeSdkRoot)AsaApi\AsaApi.vcxproj"
              Targets="Build"
              Properties="Configuration=$(Configuration);Platform=$(Platform);SolutionDir=$(CrashProbeSdkRoot);BuildingInsideVisualStudio=false;BuildProjectReferences=true"
              RemoveProperties="SolutionName;SolutionFileName;SolutionPath;SolutionExt;OutDir;IntDir" />
-    <Error Condition="!Exists('$(CrashProbeSdkRoot)out_lib\AsaApi.lib')" Text="The AsaApi build did not produce $(CrashProbeSdkRoot)out_lib\AsaApi.lib." />
+    <Error Condition="!Exists('$(CrashProbeSdkRoot)out_lib\AsaApi.lib')" Text="Missing $(CrashProbeSdkRoot)out_lib\AsaApi.lib. Build AsaApi.sln (Release | x64) first, then build CrashProbe." />
   </Target>
   <Target Name="StageCrashProbe" AfterTargets="Build">
     <MakeDir Directories="$(OutDir)CrashProbe" />

@@ -3,8 +3,7 @@
 A test-only plugin with deliberate fatal crash commands and nonfatal exception/HTTP checks. Fatal commands check what AsaApi writes to
 `ShooterGame\Binaries\Win64\logs\AsaApiCrashContext.log`. Used for crash diagnostics.
 
-Build `CrashProbe.sln` (Release | x64) from this folder; it builds this repository's AsaApi first and links its import
-library (set `CrashProbeAsaApiDir` to use another checkout). Copy `out\CrashProbe\` to `ArkApi\Plugins\` on a test
+Build `AsaApi.sln` (Release | x64) first, then build `CrashProbe.sln` (Release | x64) from this folder. The probe uses the existing import library in `out_lib\AsaApi.lib` without rebuilding the API DLL. Set `CrashProbeAsaApiDir` to use another checkout. If explicitly desired, `CrashProbeBuildAsaApi=true` opts into the nested API build. Copy `out\CrashProbe\` to `ArkApi\Plugins\` on a test
 server. It does no test work until you send one of its RCON commands. **Never install it on a live server.**
 
 ```
