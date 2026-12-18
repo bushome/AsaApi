@@ -140,7 +140,7 @@ The dedicated timer build was tested separately for normal unload, a blocked cal
 
 On 17 December 2026 a running ASA 102.6 server emitted a real login crash context report (native exception 0xc06d007e). It included registered DinoUtilities, PlayerLogin and other login detours, with their targets and module-relative frame addresses. The subsequent investigation found a Permissions DLL load failure (error 127); installing the correct ASA Permissions DLL restored loading and the login test. This demonstrates useful crash reporting; it does not constitute a full 3.0 release build or synthetic probe run.
 
-The 3.0 fork label keeps the numeric API compatibility value at 2.11. On 17 December the Release/x64 candidate built successfully (DLL product version 3.0, file version 3.0.0.0); the server startup version matched. CrashProbe 1.1 was subsequently built using the existing SDK import library. A toolchain internal linker failure during an unwanted nested API rebuild left the local API output incomplete, so continue using the successful deployed DLL until the API is rebuilt separately for packaging. The HTTP concurrency and short-run resource checks below passed. Historical shutdown intervals were compared below. Ordinary HTTPS request passed as recorded below. A repeat shutdown during normal release smoke testing, remaining core plugin regression and actual release package verification remain pending. Follow the [3.0 release checklist](docs/changes/asaapi-3.0.md) and [test-only CrashProbe instructions](tests/CrashProbe/README.md).
+The 3.0 fork label keeps the numeric API compatibility value at 2.11. On 17 December the Release/x64 candidate built successfully (DLL product version 3.0, file version 3.0.0.0); the server startup version matched. CrashProbe 1.1 was subsequently built using the existing SDK import library. A toolchain internal linker failure during an unwanted nested API rebuild left the local API output incomplete, so continue using the successful deployed DLL until the API is rebuilt separately for packaging. The HTTP concurrency and short-run resource checks below passed. Historical shutdown intervals were compared below. Ordinary HTTPS request passed as recorded below. Core plugin regression passed as recorded below. A repeat shutdown during normal release smoke testing and actual release package verification remain pending. Follow the [3.0 release checklist](docs/changes/asaapi-3.0.md) and [test-only CrashProbe instructions](tests/CrashProbe/README.md).
 
 ### CrashProbe 1.1: nonfatal exception containment (17 December 2026)
 
@@ -187,3 +187,17 @@ The shutdown was slower than the recent same-server baseline, but substantial va
 After restarting the isolated 3.0 test server with `settings.VerifyHttpsCertificates=true` and `settings.MaxRequestThreads=8`, a normal player login produced the expected PlayerLogin Discord webhook message (event time 00:55:31, server timestamp). The maintainer confirmed receipt on Discord. PlayerLogin's ASA implementation (`ASA/src/Discord.h`) uses `API::Requests::Get().CreatePostRequest`, so this exercise covers a real plugin request through the changed API request path, not only the loopback fixture.
 
 Result: successful player login and HTTPS POST with certificate verification enabled. This is a positive-path check against a real HTTPS service; certificate rejection against an intentionally invalid certificate was not tested. No account identifiers or webhook credentials are retained here.
+
+### ASA core plugin regression on AsaApi 3.0 (18 December 2026, server log date)
+
+Permissions 2.0 and ArkShop 2.0 were running on the isolated test server with AsaApi 3.0. A normal login and the PlayerLogin webhook succeeded; RCON continued functioning during earlier CrashProbe checks.
+
+| Check | Observed result |
+|---|---|
+| Permissions `/groups` | Returned Default, PatronT1, Admins. |
+| ArkShop / ArkShopUI point balance | Points were displayed in the enabled shop UI (the chat `/points` command was not used as a balance check). |
+| Purchase | Bought one copper bar priced at one point. Balance decreased by exactly one. |
+| Sale | Sold one copper bar for one point. Balance increased by exactly one, reversing the purchase's point delta. |
+| Kit claim | Maintainer confirmed normal claim worked through the UI. |
+
+Result: group lookup, ordinary shop purchase/sale, point accounting and kit redemption passed with the current API build and existing UI integration. This is a compatibility smoke check; the detailed plugin failure-path and database regression results are maintained separately in [ASA-Plugins TESTING.md](https://github.com/bushome/ASA-Plugins/blob/master/TESTING.md).
