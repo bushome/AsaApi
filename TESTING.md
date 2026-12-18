@@ -140,7 +140,7 @@ The dedicated timer build was tested separately for normal unload, a blocked cal
 
 On 17 December 2026 a running ASA 102.6 server emitted a real login crash context report (native exception 0xc06d007e). It included registered DinoUtilities, PlayerLogin and other login detours, with their targets and module-relative frame addresses. The subsequent investigation found a Permissions DLL load failure (error 127); installing the correct ASA Permissions DLL restored loading and the login test. This demonstrates useful crash reporting; it does not constitute a full 3.0 release build or synthetic probe run.
 
-The 3.0 fork label keeps the numeric API compatibility value at 2.11. On 17 December the Release/x64 candidate built successfully (DLL product version 3.0, file version 3.0.0.0); the server startup version matched. CrashProbe 1.1 was subsequently built using the existing SDK import library. A toolchain internal linker failure during an unwanted nested API rebuild left the local API output incomplete, so continue using the successful deployed DLL until the API is rebuilt separately for packaging. The HTTP concurrency and short-run resource checks below passed. Ordinary HTTPS request, shutdown, core plugin regression and actual release package verification remain pending. Follow the [3.0 release checklist](docs/changes/asaapi-3.0.md) and [test-only CrashProbe instructions](tests/CrashProbe/README.md).
+The 3.0 fork label keeps the numeric API compatibility value at 2.11. On 17 December the Release/x64 candidate built successfully (DLL product version 3.0, file version 3.0.0.0); the server startup version matched. CrashProbe 1.1 was subsequently built using the existing SDK import library. A toolchain internal linker failure during an unwanted nested API rebuild left the local API output incomplete, so continue using the successful deployed DLL until the API is rebuilt separately for packaging. The HTTP concurrency and short-run resource checks below passed. Ordinary HTTPS request, shutdown latency comparison, core plugin regression and actual release package verification remain pending. Follow the [3.0 release checklist](docs/changes/asaapi-3.0.md) and [test-only CrashProbe instructions](tests/CrashProbe/README.md).
 
 ### CrashProbe 1.1: nonfatal exception containment (17 December 2026)
 
@@ -163,4 +163,14 @@ The isolated server was restarted with `settings.MaxRequestThreads=2` and the lo
 | Three additional consecutive successful-request bursts | Process Lasso measurements around 248 threads and 1767 handles before the bursts; 248 threads and 1772 handles afterward, then handles fell to 1763 after waiting. |
 
 The two-request concurrency limit and success/failure callback delivery passed. The repeat-burst and post-idle process measurements did not show sustained thread or handle accumulation. These are aggregate process measurements, not an instrumented count of individual HTTP workers or proof against a longer-running resource leak. Individual repeated-burst callback logs were not supplied; the first success and failure batches had complete callback evidence.
+
+### CrashProbe 1.1: unload/reload and shutdown (18 December 2026, server log date)
+
+After the capped HTTP request tests, `plugins.unload CrashProbe` and `plugins.load CrashProbe` each reported success; `CrashProbe.Ping` replied `CrashProbe alive`. RCON `DoExit` closed the process without a crash stack or permanent hang.
+
+- 00:16:24.831 — engine reported `Closing by request` and closed the cluster-folder mutex.
+- 00:16:26.036–00:16:26.038 — Simple Trade reacted to the server save event and reported successful settings, market and rule file saves.
+- 00:18:00.260 — engine reported that its log file closed, 95.429 seconds after the shutdown request.
+
+The specific reproduced null-dereference regression ([PR #103](https://github.com/ArkServerApi/AsaApi/pull/103)) did not recur after unload/reload and HTTP use. The shutdown was slow; the timestamps place most of the observed interval before the engine log closed, not necessarily in the API's static destructor. The cause of that delay is unverified. A comparable shutdown against the previously released API or a known baseline is needed before attributing it to the 3.0 changes.
 
