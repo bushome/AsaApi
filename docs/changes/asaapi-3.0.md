@@ -38,9 +38,9 @@ The source includes a standalone crash-diagnostics harness and a test-only Crash
 
 ## Release verification
 
-Recorded historical tests are in [TESTING.md](../../TESTING.md). The 17 December real crash context establishes that diagnostics emitted a report with useful hook labels on a running server, not that every synthetic fault path was retested in the 3.0 build.
+Recorded historical tests are in [TESTING.md](../../TESTING.md). The 17 December real crash context establishes useful hook labels on a running server; the controlled 18 December 3.0 crash additionally established command attribution and native engine crash reporting. Not every synthetic fault path was retested.
 
-- [x] Release/x64 build of AsaApi on the candidate; confirmed DLL versions and server startup version (17 December 2026). Rebuild the local core DLL separately before packaging because the later nested probe build overwrote its local output.
+- [x] Release/x64 build of AsaApi on the candidate; confirmed DLL versions and server startup version (17 December 2026). The later nested probe build temporarily overwrote the local output; the restored DLL was observed with matching version metadata. The release workflow will build separately from the candidate.
 - [x] Booted isolated ASA test server with Permissions 2.0 and ArkShop 2.0, verified login/RCON, expected permission groups, UI purchase/sale with exact point deltas, and kit claim. [Core regression results](../../TESTING.md#asa-core-plugin-regression-on-asaapi-30-18-december-2026-server-log-date).
 - [x] Build the updated CrashProbe 1.1. Both RCON exception cases and the one-shot timer exception were contained and logged; every subsequent ping replied `CrashProbe alive`. See the recorded [test results](../../TESTING.md#crashprobe-11-nonfatal-exception-containment-17-december-2026).
 - [x] Loopback HTTP tests: cap of two, all 12 successful and all 12 failed callbacks, short-run process thread/handle counts stable through repeated bursts and idle wait. See [HTTP test results](../../TESTING.md#crashprobe-11-http-worker-pool-17-december-2026); individual worker retirement was not directly instrumented.
@@ -48,6 +48,6 @@ Recorded historical tests are in [TESTING.md](../../TESTING.md). The 17 December
 - [x] Compared historical shutdown intervals: eight recent pre-3.0 same-server entries ranged 18.2–78.8 seconds; 3.0 took 95.4 seconds. The cause is not established. [Historical comparison](../../TESTING.md#historical-shutdown-baseline-comparison).
 - [x] Ordinary HTTPS POST: PlayerLogin login webhook reached Discord after restart with certificate verification enabled and cap 8. [Result](../../TESTING.md#plugin-https-post-with-certificate-verification-18-december-2026-server-log-date).
 - [ ] Re-time a normal shutdown during the final package smoke test.
-- [ ] Crash diagnostics: confirm a real or deliberate test-only crash produces the expected context and the engine still writes its crash report. The earlier real crash is recorded; do not intentionally crash a live server.
+- [x] Crash diagnostics: controlled RCON access violation produced matching API context and normal engine fatal report on ASA 102.6. The earlier real crash showed third-party hook attribution. [Result](../../TESTING.md#controlled-native-crash-diagnostics-18-december-2026-utc). Remove CrashProbe before release smoke testing.
 - [ ] Run the release workflow as a draft, verify the generated DLL metadata and package contents and smoke-test the actual release ZIP with the existing settings; merge the candidate and publish only after the results are documented.
 
