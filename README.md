@@ -6,7 +6,7 @@ This is an independently maintained fork of [ArkServerApi/AsaApi](https://github
 
 ## Releases
 
-The latest published release is [2.11-bb.2](https://github.com/bushome/AsaApi/releases/tag/v2.11-bb.2). **AsaApi 3.0** is the next independent fork milestone. Its GitHub build, package integrity, functional verification and same-server shutdown comparison have passed. The verified package is ready for publication. See the [3.0 change and verification notes](docs/changes/asaapi-3.0.md).
+The latest published release is [**AsaApi 3.0**](https://github.com/bushome/AsaApi/releases/tag/v3.0), an independent fork milestone. Its GitHub build, package integrity, functional verification and same-server shutdown comparison have passed. The release contains the verified package from [workflow #10](https://github.com/bushome/AsaApi/actions/runs/50202181928). See the [3.0 change and verification notes](docs/changes/asaapi-3.0.md).
 
 The fork release label is separate from the numeric API compatibility value. AsaApi 3.0 retains **API compatibility 2.11** so plugins' `MinApiVersion` checks keep their meaning; the startup log shows `ARK:SA Api V2.11`, followed by `Fork build 3.0`. The DLL's product version is 3.0 and file version is 3.0.0.0. Existing 2.11-bb releases remain available on the [Releases](https://github.com/bushome/AsaApi/releases) page.
 

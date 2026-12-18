@@ -1,6 +1,6 @@
 # AsaApi 3.0 — independent maintenance milestone
 
-**Status: release verification complete; the 3.0 package is prepared for publication.** The preceding published release is [2.11-bb.2](https://github.com/bushome/AsaApi/releases/tag/v2.11-bb.2). The verified draft package is from [workflow #10](https://github.com/bushome/AsaApi/actions/runs/50202181928), built against source commit `a2ac85f1f9ea729ac6753ca96e5a1a57d2fc2578`.
+**Status: [AsaApi 3.0 published](https://github.com/bushome/AsaApi/releases/tag/v3.0).** The preceding release is [2.11-bb.2](https://github.com/bushome/AsaApi/releases/tag/v2.11-bb.2). The verified release package is from [workflow #10](https://github.com/bushome/AsaApi/actions/runs/50202181928), built against source commit `a2ac85f1f9ea729ac6753ca96e5a1a57d2fc2578`.
 
 The 3.0 designation consolidates the independently maintained fork's changes, including work released before 3.0. The numeric API compatibility version stays **2.11**; no change to the plugin-facing minimum-version contract is implied by this release label. Existing ABI and header caveats remain applicable.
 
@@ -34,7 +34,7 @@ The source includes a standalone crash-diagnostics harness and a test-only Crash
 - The full ASA API ZIP is laid out for Win64 and includes the existing AsaApiLoader 1.1.0, OpenSSL 4.1.x DLLs, and Permissions 2.0 built from its pinned source revision. The loader and Permissions have their own versions.
 - Retain existing server/plugin config files and databases; review new settings against the bundled sample. Use the matching game's offsets cache.
 - Existing binaries that use changed inline wrappers may still require recompilation; OpenSSL 3.x plugins require their existing OpenSSL 3 DLLs or a rebuild against OpenSSL 4. These are existing compatibility limitations, not new changes from the 3.0 numbering.
-- Keep prior release tags/assets unchanged. Create a draft from the validated candidate using the release workflow. Publish tag `v3.0` only after verification.
+- Prior release tags/assets remain unchanged. Tag `v3.0` identifies the validated source commit used by the release workflow; the verified draft assets were published unchanged.
 
 ## Release verification
 
@@ -51,5 +51,5 @@ Recorded historical tests are in [TESTING.md](../../TESTING.md). The 17 December
 - [x] Controlled old/new same-server comparison: prior DLL also took 99.0 seconds to close its game log, versus 95.4 and 97.8 seconds on 3.0. No 3.0-specific regression was demonstrated. [Comparison](../../TESTING.md#controlled-same-server-prior-api-comparison-18-december-2026-server-log-date).
 - [x] Crash diagnostics: controlled RCON access violation produced matching API context and normal engine fatal report on ASA 102.6. The earlier real crash showed third-party hook attribution. [Result](../../TESTING.md#controlled-native-crash-diagnostics-18-december-2026-utc). Remove CrashProbe before release smoke testing.
 - [x] [Release workflow #10](https://github.com/bushome/AsaApi/actions/runs/50202181928) succeeded. Draft ZIP SHA-256, archive content, version metadata, boot, login and permission-group lookup verified. [Package smoke results](../../TESTING.md#github-actions-draft-package-smoke-test-18-december-2026-server-log-date).
-- [x] All verification criteria for publication completed; source/runtime files match the verified workflow build. The release is ready to publish as `v3.0` on the exact built commit; later changes are documentation only.
+- [x] All verification criteria for publication completed; source/runtime files match the verified workflow build. The release was published as `v3.0` on the exact built commit on 18 December 2026 at 03:56:57 UTC; later changes are documentation only. The public release ZIP matches the verified draft asset.
 
