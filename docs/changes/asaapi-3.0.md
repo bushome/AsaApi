@@ -45,7 +45,8 @@ Recorded historical tests are in [TESTING.md](../../TESTING.md). The 17 December
 - [x] Build the updated CrashProbe 1.1. Both RCON exception cases and the one-shot timer exception were contained and logged; every subsequent ping replied `CrashProbe alive`. See the recorded [test results](../../TESTING.md#crashprobe-11-nonfatal-exception-containment-17-december-2026).
 - [x] Loopback HTTP tests: cap of two, all 12 successful and all 12 failed callbacks, short-run process thread/handle counts stable through repeated bursts and idle wait. See [HTTP test results](../../TESTING.md#crashprobe-11-http-worker-pool-17-december-2026); individual worker retirement was not directly instrumented.
 - [x] Plugin unload/reload, ping and shutdown after HTTP requests: no crash stack or permanent hang; PR #103 regression did not recur. The engine log closed approximately 95 seconds after the shutdown request. [Test details](../../TESTING.md#crashprobe-11-unloadreload-and-shutdown-18-december-2026-server-log-date).
-- [ ] Verify an ordinary HTTPS request and compare the slow shutdown with a known baseline.
+- [x] Compared historical shutdown intervals: eight recent pre-3.0 same-server entries ranged 18.2–78.8 seconds; 3.0 took 95.4 seconds. The cause is not established. [Historical comparison](../../TESTING.md#historical-shutdown-baseline-comparison).
+- [ ] Verify an ordinary HTTPS request and re-time a normal shutdown during the final package smoke test.
 - [ ] Crash diagnostics: confirm a real or deliberate test-only crash produces the expected context and the engine still writes its crash report. The earlier real crash is recorded; do not intentionally crash a live server.
 - [ ] Run the release workflow as a draft, verify the generated DLL metadata and package contents and smoke-test the actual release ZIP with the existing settings; merge the candidate and publish only after the results are documented.
 
