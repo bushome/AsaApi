@@ -47,7 +47,9 @@ Recorded historical tests are in [TESTING.md](../../TESTING.md). The 17 December
 - [x] Plugin unload/reload, ping and shutdown after HTTP requests: no crash stack or permanent hang; PR #103 regression did not recur. The engine log closed approximately 95 seconds after the shutdown request. [Test details](../../TESTING.md#crashprobe-11-unloadreload-and-shutdown-18-december-2026-server-log-date).
 - [x] Compared historical shutdown intervals: eight recent pre-3.0 same-server entries ranged 18.2–78.8 seconds; 3.0 took 95.4 seconds. The cause is not established. [Historical comparison](../../TESTING.md#historical-shutdown-baseline-comparison).
 - [x] Ordinary HTTPS POST: PlayerLogin login webhook reached Discord after restart with certificate verification enabled and cap 8. [Result](../../TESTING.md#plugin-https-post-with-certificate-verification-18-december-2026-server-log-date).
-- [ ] Re-time a normal shutdown during the final package smoke test.
+- [x] Re-timed a normal shutdown with the GitHub-built package: 97.8 seconds to game-log close. The earlier ~95-second delayed close recurred.
+- [ ] Controlled old/new comparison on the same test server to assess the repeated prolonged shutdown.
 - [x] Crash diagnostics: controlled RCON access violation produced matching API context and normal engine fatal report on ASA 102.6. The earlier real crash showed third-party hook attribution. [Result](../../TESTING.md#controlled-native-crash-diagnostics-18-december-2026-utc). Remove CrashProbe before release smoke testing.
-- [ ] Run the release workflow as a draft, verify the generated DLL metadata and package contents and smoke-test the actual release ZIP with the existing settings; merge the candidate and publish only after the results are documented.
+- [x] [Release workflow #10](https://github.com/bushome/AsaApi/actions/runs/50202181928) succeeded. Draft ZIP SHA-256, archive content, version metadata, boot, login and permission-group lookup verified. [Package smoke results](../../TESTING.md#github-actions-draft-package-smoke-test-18-december-2026-server-log-date).
+- [ ] Merge the candidate and publish after the shutdown comparison is documented.
 
