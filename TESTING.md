@@ -140,7 +140,7 @@ The dedicated timer build was tested separately for normal unload, a blocked cal
 
 On 17 December 2026 a running ASA 102.6 server emitted a real login crash context report (native exception 0xc06d007e). It included registered DinoUtilities, PlayerLogin and other login detours, with their targets and module-relative frame addresses. The subsequent investigation found a Permissions DLL load failure (error 127); installing the correct ASA Permissions DLL restored loading and the login test. This demonstrates useful crash reporting; it does not constitute a full 3.0 release build or synthetic probe run.
 
-The 3.0 fork label keeps the numeric API compatibility value at 2.11. On 17 December the Release/x64 candidate built successfully (DLL product version 3.0, file version 3.0.0.0); the server startup version matched. CrashProbe 1.1 was subsequently built using the existing SDK import library. A toolchain internal linker failure during an unwanted nested API rebuild temporarily left the local API output incomplete. CrashProbe was changed to use the prebuilt import library; the local AsaApi.dll was subsequently observed restored (product version 3.0, file version 3.0.0.0, size 7,441,408 bytes). The release workflow still needs to build and validate the source-matched package. The HTTP concurrency and short-run resource checks below passed. Historical shutdown intervals were compared below. Ordinary HTTPS request passed as recorded below. Core plugin regression passed as recorded below. Draft-release package verification, boot/login and the repeat shutdown are recorded below; a controlled same-server old/new comparison remains pending because the prolonged shutdown recurred. Follow the [3.0 release checklist](docs/changes/asaapi-3.0.md) and [test-only CrashProbe instructions](tests/CrashProbe/README.md).
+The 3.0 fork label keeps the numeric API compatibility value at 2.11. On 17 December the Release/x64 candidate built successfully (DLL product version 3.0, file version 3.0.0.0); the server startup version matched. CrashProbe 1.1 was subsequently built using the existing SDK import library. A toolchain internal linker failure during an unwanted nested API rebuild temporarily left the local API output incomplete. CrashProbe was changed to use the prebuilt import library; the local AsaApi.dll was subsequently observed restored (product version 3.0, file version 3.0.0.0, size 7,441,408 bytes). The release workflow still needs to build and validate the source-matched package. The HTTP concurrency and short-run resource checks below passed. Historical shutdown intervals were compared below. Ordinary HTTPS request passed as recorded below. Core plugin regression passed as recorded below. Draft-release package verification, boot/login, repeat shutdown and controlled old/new same-server comparison are complete; the comparison did not demonstrate a 3.0 shutdown regression. Follow the [3.0 release checklist](docs/changes/asaapi-3.0.md) and [test-only CrashProbe instructions](tests/CrashProbe/README.md).
 
 ### CrashProbe 1.1: nonfatal exception containment (17 December 2026)
 
@@ -222,3 +222,21 @@ The maintainer deployed the GitHub-generated package to the isolated server, boo
 - 02:55:42.545 — game log closed (97.806 seconds after the request).
 
 Package integrity, boot and login/group lookup checks passed. The second shutdown was 2.377 seconds longer than the locally built 3.0 test's 95.429-second interval and 19.0 seconds above the eight recent historic same-server entries' longest interval (78.8 seconds). This is a repeat of the prolonged close interval, not an established API-caused regression. A controlled A/B with the previous known-good API on the same test server, preserving map, config and plugins, is now warranted before release publication. The engine log closure is the timing endpoint; this test did not instrument DLL detach or individual shutdown stages.
+
+### Controlled same-server prior-API comparison (18 December 2026, server log date)
+
+After the two 3.0 runs, the maintainer restored the older working AsaApi DLL from Test Server 2 to the same isolated 3.0 test server, leaving its map, plugins and configuration in place. A screenshot corroborated the older DLL occupying the active filename and the newer DLL retained under a different filename. The exact older fork build string was not captured in the supplied output.
+
+- 03:49:39.630 — closing by request.
+- 03:49:41.143–03:49:41.159 — Simple Trade save operations completed.
+- 03:51:18.588 — game log closed, 98.958 seconds after the request.
+
+| Build on this test server | Request-to-game-log-close interval |
+|---|---:|
+| Local 3.0 candidate | 95.429 s |
+| GitHub-built 3.0 draft | 97.806 s |
+| Prior working API DLL | 98.958 s |
+
+The prior API reproduced the approximately 95–99-second close interval without the 3.0 changes. No 3.0-specific shutdown regression is demonstrated by these tests; the exact cause of the underlying game/server shutdown interval remains uninstrumented. The verification concern is cleared for this release, not a general guarantee about every shutdown workload.
+
+Release candidate verification is complete. The GitHub-built package remains the verified asset from workflow #10 and its exact tested source commit `a2ac85f1f9ea729ac6753ca96e5a1a57d2fc2578`; subsequent commits contain only test and release documentation. Restore the 3.0 DLL after the A/B comparison.

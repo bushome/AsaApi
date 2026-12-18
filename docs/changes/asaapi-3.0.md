@@ -1,6 +1,6 @@
 # AsaApi 3.0 — independent maintenance milestone
 
-**Status: release candidate; not yet published.** The preceding published release is [2.11-bb.2](https://github.com/bushome/AsaApi/releases/tag/v2.11-bb.2).
+**Status: release verification complete; the 3.0 package is prepared for publication.** The preceding published release is [2.11-bb.2](https://github.com/bushome/AsaApi/releases/tag/v2.11-bb.2). The verified draft package is from [workflow #10](https://github.com/bushome/AsaApi/actions/runs/50202181928), built against source commit `a2ac85f1f9ea729ac6753ca96e5a1a57d2fc2578`.
 
 The 3.0 designation consolidates the independently maintained fork's changes, including work released before 3.0. The numeric API compatibility version stays **2.11**; no change to the plugin-facing minimum-version contract is implied by this release label. Existing ABI and header caveats remain applicable.
 
@@ -48,8 +48,8 @@ Recorded historical tests are in [TESTING.md](../../TESTING.md). The 17 December
 - [x] Compared historical shutdown intervals: eight recent pre-3.0 same-server entries ranged 18.2–78.8 seconds; 3.0 took 95.4 seconds. The cause is not established. [Historical comparison](../../TESTING.md#historical-shutdown-baseline-comparison).
 - [x] Ordinary HTTPS POST: PlayerLogin login webhook reached Discord after restart with certificate verification enabled and cap 8. [Result](../../TESTING.md#plugin-https-post-with-certificate-verification-18-december-2026-server-log-date).
 - [x] Re-timed a normal shutdown with the GitHub-built package: 97.8 seconds to game-log close. The earlier ~95-second delayed close recurred.
-- [ ] Controlled old/new comparison on the same test server to assess the repeated prolonged shutdown.
+- [x] Controlled old/new same-server comparison: prior DLL also took 99.0 seconds to close its game log, versus 95.4 and 97.8 seconds on 3.0. No 3.0-specific regression was demonstrated. [Comparison](../../TESTING.md#controlled-same-server-prior-api-comparison-18-december-2026-server-log-date).
 - [x] Crash diagnostics: controlled RCON access violation produced matching API context and normal engine fatal report on ASA 102.6. The earlier real crash showed third-party hook attribution. [Result](../../TESTING.md#controlled-native-crash-diagnostics-18-december-2026-utc). Remove CrashProbe before release smoke testing.
 - [x] [Release workflow #10](https://github.com/bushome/AsaApi/actions/runs/50202181928) succeeded. Draft ZIP SHA-256, archive content, version metadata, boot, login and permission-group lookup verified. [Package smoke results](../../TESTING.md#github-actions-draft-package-smoke-test-18-december-2026-server-log-date).
-- [ ] Merge the candidate and publish after the shutdown comparison is documented.
+- [x] All verification criteria for publication completed; source/runtime files match the verified workflow build. The release is ready to publish as `v3.0` on the exact built commit; later changes are documentation only.
 
