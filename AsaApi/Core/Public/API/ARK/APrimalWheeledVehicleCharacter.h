@@ -5,6 +5,18 @@
 
 struct APrimalWheeledVehicleCharacter : APrimalDinoCharacter
 {
+	// Accessors for an engine-owned transform message passed by pointer or reference.
+	struct ServerUpdateTransformMessage
+	{
+		ServerUpdateTransformMessage() = delete;
+		~ServerUpdateTransformMessage() = delete;
+		ServerUpdateTransformMessage(const ServerUpdateTransformMessage&) = delete;
+		ServerUpdateTransformMessage& operator=(const ServerUpdateTransformMessage&) = delete;
+
+		double& NetworkTimeSecondsField() { return *GetNativePointerField<double*>(this, "APrimalWheeledVehicleCharacter::ServerUpdateTransformMessage.NetworkTimeSeconds"); }
+		float& LocationDeltaSqField() { return *GetNativePointerField<float*>(this, "APrimalWheeledVehicleCharacter::ServerUpdateTransformMessage.LocationDeltaSq"); }
+	};
+
 	// Fields
 
 	//UPrimalWheeledVehicleDustType*& DustTypeField() { return *GetNativePointerField<UPrimalWheeledVehicleDustType**>(this, "APrimalWheeledVehicleCharacter.DustType"); }
@@ -70,8 +82,8 @@ struct APrimalWheeledVehicleCharacter : APrimalDinoCharacter
 		return (FPrimalWheeledCharSparseClassData*)const_cast<APrimalWheeledVehicleCharacter*>(this)->ClassPrivateField()->GetSparseClassData(GetMethod);
 	}
 
-	double& NetworkTimeSecondsField() { return *GetNativePointerField<double*>(this, "APrimalWheeledVehicleCharacter.NetworkTimeSeconds"); }
-	float& LocationDeltaSqField() { return *GetNativePointerField<float*>(this, "APrimalWheeledVehicleCharacter.LocationDeltaSq"); }
+	double& NetworkTimeSecondsField() = delete;
+	float& LocationDeltaSqField() = delete;
 	double& LastSteeringInputTimeField() { return *GetNativePointerField<double*>(this, "APrimalWheeledVehicleCharacter.LastSteeringInputTime"); }
 	double& LastManualCameraInputTimeField() { return *GetNativePointerField<double*>(this, "APrimalWheeledVehicleCharacter.LastManualCameraInputTime"); }
 	double& LastTeleportTimeField() { return *GetNativePointerField<double*>(this, "APrimalWheeledVehicleCharacter.LastTeleportTime"); }

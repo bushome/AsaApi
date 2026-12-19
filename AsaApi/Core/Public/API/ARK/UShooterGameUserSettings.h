@@ -1,4 +1,5 @@
 #pragma once
+#include "APrimalCharacter.h"
 #include "BulkForward.h"
 #include "UGameUserSettings.h"
 
@@ -348,7 +349,8 @@ public:
 	void ResetDefaultAudioSetting() { NativeCall<void>(this, "UShooterGameUserSettings.ResetDefaultAudioSetting()"); }
 	bool SetSuperResolutionMethod(const FString& Method) { return NativeCall<bool, const FString&>(this, "UShooterGameUserSettings.SetSuperResolutionMethod(FString&)", Method); }
 	int GetFSRQualityMode() { return NativeCall<int>(this, "UShooterGameUserSettings.GetFSRQualityMode()"); }
-	bool UseFirstPersonRiding() { return NativeCall<bool>(this, "UShooterGameUserSettings.UseFirstPersonRiding()"); }
+	bool UseFirstPersonRiding() = delete;
+	static bool UseFirstPersonRiding(APrimalCharacter& character) { return character.AllowFirstPerson(); }
 	int GetSuperResolutionQualityLevel() { return NativeCall<int>(this, "UShooterGameUserSettings.GetSuperResolutionQualityLevel()"); }
 	void AllModulesLoaded() { NativeCall<void>(this, "UShooterGameUserSettings.AllModulesLoaded()"); }
 	void SetEnableDLFG(bool bEnable) { NativeCall<void, bool>(this, "UShooterGameUserSettings.SetEnableDLFG(bool)", bEnable); }

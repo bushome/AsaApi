@@ -5,6 +5,7 @@ Each change made in this fork against AsaApi 2.11 has a page here: the problem, 
 New changes get a page here when they are added.
 
 - **[AsaApi 3.0 release milestone](asaapi-3.0.md)** — cumulative changes, new diagnostics and worker pooling, compatibility and the final release verification checklist.
+- [AsaApi 3.1 compatibility](asaapi-3.1.md) for ASA 103.5, including receiver changes and cache setup.
 
 ## Bug fixes
 
