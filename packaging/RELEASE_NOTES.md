@@ -1,4 +1,4 @@
-**AsaApi 3.0** is an independent fork maintenance milestone based on AsaApi 2.11. DLL product version 3.0, file version 3.0.0.0; the plugin-facing API compatibility number remains 2.11. This package includes Permissions 2.0 from its pinned release source. It brings together the previous fork's reliability, cache and dependency improvements with crash diagnostics, C++ command/callback exception containment, and pooled HTTP workers. See the [3.0 change notes](https://github.com/bushome/AsaApi/blob/master/docs/changes/asaapi-3.0.md). What changed, and how to check each change yourself: [docs/changes](https://github.com/bushome/AsaApi/blob/master/docs/changes/README.md). How it's tested: [TESTING.md](https://github.com/bushome/AsaApi/blob/master/TESTING.md).
+**AsaApi 3.1** corrects the vehicle transform, profile upload, tribute claim, and first-person riding accessors for **ASA 103.5 (Steam build 27513674)**. The DLL product version is 3.1, the file version is 3.1.0.0, and the plugin-facing API version remains 2.11. Plugins that use the affected inline accessors need call-site updates and a rebuild. [Receiver changes and cache setup](https://github.com/bushome/AsaApi/blob/v3.1/docs/changes/asaapi-3.1.md)
 
 > [!IMPORTANT]
 > **OpenSSL: only the 4.1 DLLs are included.** `libssl-4-x64.dll` and `libcrypto-4-x64.dll` replace the 3.x DLLs that came with the official AsaApi release zip. A plugin built against OpenSSL 3.x loads `libssl-3-x64.dll` / `libcrypto-3-x64.dll` by name, so it will not load without them. Such plugins need rebuilding against OpenSSL 4.x. Unzipping this release does not remove any `-3` DLLs already in your `Win64` folder.
@@ -9,7 +9,8 @@
 2. Unzip into `ARK\ShooterGame\Binaries\Win64` (the zip's root is that folder).
 3. Keep your own config files: if you already have `config.json` in `Win64` or `ArkApi\Plugins\Permissions\config.json`, don't overwrite them with the ones in the zip.
 4. Keep `msdia140.dll` in `Win64` current yourself (see below).
-5. Start the server through `AsaApiLoader.exe`. The API log shows `ARK:SA Api V2.11`, then `Fork build 3.0`.
+5. On build 27513674 with automatic download enabled, set `settings.AutomaticCacheDownload.DownloadCacheURL` to `https://cdn.bushome.dev/cache-alt/`. With automatic download disabled, copy the full verified `ArkApi\Cache` from a test instance on the same executable. [Cache archive for 27513674](https://cdn.bushome.dev/cache-alt/d1b0891da66c75890d467a8a341187d07ddaedf556798e3befdc81c9b636b9a1.zip)
+6. Start through `AsaApiLoader.exe`. The API log shows `ARK:SA Api V2.11`, then `Fork build 3.1`.
 
 ### Files
 

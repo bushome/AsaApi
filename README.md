@@ -6,11 +6,11 @@ This is an independently maintained fork of [ArkServerApi/AsaApi](https://github
 
 ## Releases
 
-The latest published release is [**AsaApi 3.0**](https://github.com/bushome/AsaApi/releases/tag/v3.0), an independent fork milestone. Its GitHub build, package integrity, functional verification and same-server shutdown comparison have passed. The release contains the verified package from [workflow #10](https://github.com/bushome/AsaApi/actions/runs/50202181928). See the [3.0 change and verification notes](docs/changes/asaapi-3.0.md).
+Packages are available on the [Releases](https://github.com/bushome/AsaApi/releases) page. See the [3.1 compatibility notes](docs/changes/asaapi-3.1.md) for ASA 103.5 and the [3.0 change and verification notes](docs/changes/asaapi-3.0.md) for the preceding milestone.
 
-The fork release label is separate from the numeric API compatibility value. AsaApi 3.0 retains **API compatibility 2.11** so plugins' `MinApiVersion` checks keep their meaning; the startup log shows `ARK:SA Api V2.11`, followed by `Fork build 3.0`. The DLL's product version is 3.0 and file version is 3.0.0.0. Existing 2.11-bb releases remain available on the [Releases](https://github.com/bushome/AsaApi/releases) page.
+AsaApi 3.1 retains **API compatibility 2.11** so plugins' `MinApiVersion` checks keep their meaning. The startup log shows `ARK:SA Api V2.11`, followed by `Fork build 3.1`. The DLL's product version is 3.1 and file version is 3.1.0.0.
 
-- **Plugin compatibility:** the exported AsaApi functions stay compatible with 2.11. Plugins that use inline wrappers changed for ASA 101.9 need to be rebuilt against these headers, with affected call sites updated. Use an offsets cache that matches the dedicated server executable and has been checked against these headers.
+- **Plugin compatibility:** the exported AsaApi functions stay compatible with 2.11. Update affected inline calls and rebuild plugins that use them. Use an offsets cache that matches the dedicated server executable and has been checked against these headers. [ASA 101.9 changes](docs/changes/asa-101-compat.md) · [ASA 103.5 changes](docs/changes/asaapi-3.1.md)
 - **OpenSSL:** releases ship only the OpenSSL 4 DLLs (`libssl-4-x64.dll`, `libcrypto-4-x64.dll`). Plugins built against OpenSSL 3.x need the `-3` DLLs, which are not included; they should be rebuilt against 4.x.
 
 ## Changes from AsaApi 2.11

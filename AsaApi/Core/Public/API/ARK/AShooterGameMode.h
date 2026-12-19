@@ -4,6 +4,31 @@
 
 struct AShooterGameMode : APrimalGameMode
 {
+	// Accessors for individual engine-owned queue records. Use a pointer or
+	// reference to the native record supplied by the engine.
+	struct FOrphanedProfileUpload
+	{
+		FOrphanedProfileUpload() = delete;
+		~FOrphanedProfileUpload() = delete;
+		FOrphanedProfileUpload(const FOrphanedProfileUpload&) = delete;
+		FOrphanedProfileUpload& operator=(const FOrphanedProfileUpload&) = delete;
+
+		int& FailedAttemptsField() { return *GetNativePointerField<int*>(this, "AShooterGameMode::FOrphanedProfileUpload.FailedAttempts"); }
+		double& StartRealTimeField() { return *GetNativePointerField<double*>(this, "AShooterGameMode::FOrphanedProfileUpload.StartRealTime"); }
+		double& NextAttemptRealTimeField() { return *GetNativePointerField<double*>(this, "AShooterGameMode::FOrphanedProfileUpload.NextAttemptRealTime"); }
+	};
+
+	struct FDepartedTributeDownloadClaim
+	{
+		FDepartedTributeDownloadClaim() = delete;
+		~FDepartedTributeDownloadClaim() = delete;
+		FDepartedTributeDownloadClaim(const FDepartedTributeDownloadClaim&) = delete;
+		FDepartedTributeDownloadClaim& operator=(const FDepartedTributeDownloadClaim&) = delete;
+
+		int& FailedAttemptsField() { return *GetNativePointerField<int*>(this, "AShooterGameMode::FDepartedTributeDownloadClaim.FailedAttempts"); }
+		double& NextAttemptRealTimeField() { return *GetNativePointerField<double*>(this, "AShooterGameMode::FDepartedTributeDownloadClaim.NextAttemptRealTime"); }
+	};
+
 	// Fields
 
 	// Unavailable in UE 5.8.3: no matching current declaration with a supported runtime key
@@ -960,9 +985,9 @@ struct AShooterGameMode : APrimalGameMode
 	double& LastWildThrottlingUpdateField() { return *GetNativePointerField<double*>(this, "AShooterGameMode.LastWildThrottlingUpdate"); }
 	bool& bEnableSteamValidationField() { return *GetNativePointerField<bool*>(this, "AShooterGameMode.bEnableSteamValidation"); }
 	bool& bEnableEOSValidationField() { return *GetNativePointerField<bool*>(this, "AShooterGameMode.bEnableEOSValidation"); }
-	int& FailedAttemptsField() { return *GetNativePointerField<int*>(this, "AShooterGameMode.FailedAttempts"); }
-	double& StartRealTimeField() { return *GetNativePointerField<double*>(this, "AShooterGameMode.StartRealTime"); }
-	double& NextAttemptRealTimeField() { return *GetNativePointerField<double*>(this, "AShooterGameMode.NextAttemptRealTime"); }
+	int& FailedAttemptsField() = delete;
+	double& StartRealTimeField() = delete;
+	double& NextAttemptRealTimeField() = delete;
 	int& WorldSaveStartedCountField() { return *GetNativePointerField<int*>(this, "AShooterGameMode.WorldSaveStartedCount"); }
 	int& WorldSaveCompletedCountField() { return *GetNativePointerField<int*>(this, "AShooterGameMode.WorldSaveCompletedCount"); }
 	float& ProximityChatInnerRadiusField() { return *GetNativePointerField<float*>(this, "AShooterGameMode.ProximityChatInnerRadius"); }
