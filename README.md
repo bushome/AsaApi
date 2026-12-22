@@ -27,7 +27,7 @@ Each change has its own page in [docs/changes](docs/changes/README.md) with the 
 - Plugin-dispatched chat, console and RCON commands, tick, timer and chat-message callbacks catch C++ exceptions and report the responsible command or module rather than letting the exception escape into the engine. [3.0 details](docs/changes/asaapi-3.0.md)
 - `config.json` is read once, and a missing or broken config no longer stops the server from starting. [Details](docs/changes/config-read-once.md)
 - Async recurring timers stop when their plugin unloads, and a plugin DLL is never freed while one of its callbacks runs. [Details](docs/changes/async-timers-on-unload.md)
-- Removing one plugin's hook no longer detaches the other plugins' hooks on the same function, and a plugin that is still running isn't unloaded under itself. [Details](docs/changes/hook-chain-and-unload.md)
+- Removing one plugin's hook no longer detaches the other plugins' hooks on the same function, adding a hook no longer pauses the server's other threads, and a plugin that is still running isn't unloaded under itself. [Details](docs/changes/hook-chain-and-unload.md)
 - An HTTP response that is cut off part-way counts as failed instead of succeeding with missing data, and an exception in one plugin's response callback no longer drops the other plugins' responses. [Details](docs/changes/http-responses-and-callbacks.md)
 - No crash at shutdown in the timer's static destructor after a plugin has been reloaded (reproduced by Fonzie584). [Details](docs/changes/shutdown-static-destructors.md)
 

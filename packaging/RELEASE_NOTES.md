@@ -1,6 +1,6 @@
 **AsaApi 3.2** makes hooks, plugin unloading and HTTP requests more reliable. It includes everything in 3.1 for **ASA 103.5 (Steam build 27513674)** and uses the same offsets cache. No exports changed, so plugins that work on 3.1 don't need a rebuild. The DLL product version is 3.2, the file version is 3.2.0.0, and the plugin-facing API version remains 2.11.
 
-- **Hooks:** removing one plugin's hook no longer detaches and re-adds the other plugins' hooks on that function. [Details](https://github.com/bushome/AsaApi/blob/v3.2/docs/changes/hook-chain-and-unload.md)
+- **Hooks:** removing one plugin's hook no longer detaches and re-adds the other plugins' hooks on that function. Adding a hook no longer pauses the server's other threads, which could freeze the server when a plugin such as a profiler pauses threads itself. [Details](https://github.com/bushome/AsaApi/blob/v3.2/docs/changes/hook-chain-and-unload.md)
 - **Unloading:** `plugins.unload` and the automatic reload refuse to free a plugin whose hook is still running, which could crash the server. The reply or the log gives the reason. [Details](https://github.com/bushome/AsaApi/blob/v3.2/docs/changes/hook-chain-and-unload.md)
 - **HTTP requests:** a response cut off part-way now counts as failed. Before, the plugin was told it succeeded, with missing data. An exception in one plugin's callback no longer drops other plugins' responses. [Details](https://github.com/bushome/AsaApi/blob/v3.2/docs/changes/http-responses-and-callbacks.md)
 

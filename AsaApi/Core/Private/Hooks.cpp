@@ -5,7 +5,6 @@
 #include "IBaseApi.h"
 #include "detours/detours.h"
 #include <windows.h>
-#include <tlhelp32.h>
 #include <mutex>
 #include <algorithm>
 #include <cstdio>
@@ -14,323 +13,14 @@
 #include <Tools.h>
 #include "ApiConfig.h"
 #include "CrashDiagnostics.h"
-#include "ScopedHandle.h"
 
 namespace
 {
+	// ERROR_ACCESS_DENIED is retried, as upstream does since 1.21
+	constexpr int kAttachRetryCount = 3;
+	constexpr DWORD kAttachRetryDelayMs = 15;
 
-	enum class TransactionFailureKind
-	{
-		None,
-		Snapshot,
-		Enumeration,
-		OpenThread,
-		UpdateThread,
-		Operation,
-		Commit
-	};
-
-	using API::UniqueHandle;
-
-	struct ThreadHandle
-	{
-		DWORD id;
-		UniqueHandle handle;
-	};
-
-	struct TransactionContext
-	{
-		void Reset()
-		{
-			threads.clear();
-			skipped_threads = 0;
-			retried_threads = 0;
-			attempts = 0;
-			open_invalid_parameter_skips = 0;
-			open_invalid_handle_skips = 0;
-			open_access_denied_skips = 0;
-			update_invalid_parameter_skips = 0;
-			update_invalid_handle_skips = 0;
-			update_access_denied_skips = 0;
-			terminating_thread_skips = 0;
-			failure_kind = TransactionFailureKind::None;
-			failure_thread_id = 0;
-			failure_error = NO_ERROR;
-		}
-
-		std::vector<ThreadHandle> threads;
-		std::size_t skipped_threads = 0;
-		std::size_t retried_threads = 0;
-		std::size_t attempts = 0;
-		std::size_t open_invalid_parameter_skips = 0;
-		std::size_t open_invalid_handle_skips = 0;
-		std::size_t open_access_denied_skips = 0;
-		std::size_t update_invalid_parameter_skips = 0;
-		std::size_t update_invalid_handle_skips = 0;
-		std::size_t update_access_denied_skips = 0;
-		std::size_t terminating_thread_skips = 0;
-		TransactionFailureKind failure_kind = TransactionFailureKind::None;
-		DWORD failure_thread_id = 0;
-		LONG failure_error = NO_ERROR;
-	};
-
-	constexpr int kThreadUpdateRetryCount = 3;
-	constexpr DWORD kThreadUpdateRetryDelayMs = 1;
-	constexpr int kTransactionRetryCount = 4;
-	constexpr DWORD kTransactionRetryDelayMs = 15;
-
-	std::string DescribeTransactionFailure(const TransactionContext& transaction)
-	{
-		auto suffix = [&]() -> std::string
-		{
-			std::string details;
-			if (transaction.attempts > 1)
-				details += ", attempts=" + std::to_string(transaction.attempts);
-
-			if (transaction.retried_threads != 0)
-				details += ", retried threads=" + std::to_string(transaction.retried_threads);
-
-			if (transaction.skipped_threads != 0)
-				details += ", skipped threads=" + std::to_string(transaction.skipped_threads);
-
-			if (transaction.open_invalid_parameter_skips != 0)
-				details += ", open err=87=" + std::to_string(transaction.open_invalid_parameter_skips);
-
-			if (transaction.open_invalid_handle_skips != 0)
-				details += ", open invalid handle=" + std::to_string(transaction.open_invalid_handle_skips);
-
-			if (transaction.open_access_denied_skips != 0)
-				details += ", open err=5=" + std::to_string(transaction.open_access_denied_skips);
-
-			if (transaction.update_invalid_parameter_skips != 0)
-				details += ", update err=87=" + std::to_string(transaction.update_invalid_parameter_skips);
-
-			if (transaction.update_invalid_handle_skips != 0)
-				details += ", update invalid handle=" + std::to_string(transaction.update_invalid_handle_skips);
-
-			if (transaction.update_access_denied_skips != 0)
-				details += ", update err=5=" + std::to_string(transaction.update_access_denied_skips);
-
-			if (transaction.terminating_thread_skips != 0)
-				details += ", terminating threads=" + std::to_string(transaction.terminating_thread_skips);
-
-			return details;
-		};
-
-		switch (transaction.failure_kind)
-		{
-			case TransactionFailureKind::None:
-				return "transaction failed" + suffix();
-			case TransactionFailureKind::Snapshot:
-				return "thread snapshot failed (err=" + std::to_string(transaction.failure_error) + ')' + suffix();
-			case TransactionFailureKind::Enumeration:
-				return "thread enumeration failed (err=" + std::to_string(transaction.failure_error) + ')' + suffix();
-			case TransactionFailureKind::OpenThread:
-				return "OpenThread failed for thread " + std::to_string(transaction.failure_thread_id) +
-					" (err=" + std::to_string(transaction.failure_error) + ')' + suffix();
-			case TransactionFailureKind::UpdateThread:
-				return "DetourUpdateThread failed for thread " + std::to_string(transaction.failure_thread_id) +
-					" (err=" + std::to_string(transaction.failure_error) + ')' + suffix();
-			case TransactionFailureKind::Operation:
-				return "detour operation failed" + suffix();
-			case TransactionFailureKind::Commit:
-				return "transaction commit failed (err=" + std::to_string(transaction.failure_error) + ')' + suffix();
-		}
-
-		return "transaction failed" + suffix();
-	}
-
-	bool IsIgnorableThreadError(const DWORD error)
-	{
-		return error == ERROR_INVALID_PARAMETER || error == ERROR_INVALID_HANDLE;
-	}
-
-	bool TryOpenThreadForTransaction(const DWORD threadId, HANDLE& hThread, TransactionContext& transaction)
-	{
-		for (int attempt = 0; attempt < kThreadUpdateRetryCount; ++attempt)
-		{
-			hThread = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_SET_CONTEXT |
-				THREAD_QUERY_INFORMATION | THREAD_QUERY_LIMITED_INFORMATION,
-				FALSE, threadId);
-			if (hThread)
-			{
-				if (attempt != 0)
-					++transaction.retried_threads;
-
-				return true;
-			}
-
-			const DWORD openErr = GetLastError();
-			if (IsIgnorableThreadError(openErr))
-			{
-				++transaction.skipped_threads;
-				if (attempt != 0)
-					++transaction.retried_threads;
-
-				if (openErr == ERROR_INVALID_PARAMETER)
-					++transaction.open_invalid_parameter_skips;
-				else
-					++transaction.open_invalid_handle_skips;
-
-				return false;
-			}
-
-			if (openErr == ERROR_ACCESS_DENIED)
-			{
-				if (attempt + 1 < kThreadUpdateRetryCount)
-				{
-					Sleep(kThreadUpdateRetryDelayMs);
-					continue;
-				}
-
-				++transaction.retried_threads;
-				++transaction.skipped_threads;
-				++transaction.open_access_denied_skips;
-				return false;
-			}
-
-			transaction.failure_kind = TransactionFailureKind::OpenThread;
-			transaction.failure_thread_id = threadId;
-			transaction.failure_error = static_cast<LONG>(openErr);
-			return false;
-		}
-
-		return false;
-	}
-
-	bool TryUpdateThreadForTransaction(const DWORD threadId, HANDLE hThread, TransactionContext& transaction)
-	{
-		for (int attempt = 0; attempt < kThreadUpdateRetryCount; ++attempt)
-		{
-			const LONG updateErr = DetourUpdateThread(hThread);
-			if (updateErr == NO_ERROR)
-			{
-				if (attempt != 0)
-					++transaction.retried_threads;
-
-				return true;
-			}
-
-			if (IsIgnorableThreadError(static_cast<DWORD>(updateErr)))
-			{
-				++transaction.skipped_threads;
-				if (attempt != 0)
-					++transaction.retried_threads;
-
-				if (updateErr == ERROR_INVALID_PARAMETER)
-					++transaction.update_invalid_parameter_skips;
-				else
-					++transaction.update_invalid_handle_skips;
-
-				return false;
-			}
-
-			if (updateErr == ERROR_ACCESS_DENIED)
-			{
-				DWORD exitCode = STILL_ACTIVE;
-				if (GetExitCodeThread(hThread, &exitCode) && exitCode != STILL_ACTIVE)
-				{
-					++transaction.skipped_threads;
-
-					if (attempt != 0)
-						++transaction.retried_threads;
-
-					++transaction.terminating_thread_skips;
-
-					return false;
-				}
-
-				if (attempt + 1 < kThreadUpdateRetryCount)
-				{
-					Sleep(kThreadUpdateRetryDelayMs);
-					continue;
-				}
-
-				++transaction.retried_threads;
-				++transaction.skipped_threads;
-				++transaction.update_access_denied_skips;
-				return false;
-			}
-
-			transaction.failure_kind = TransactionFailureKind::UpdateThread;
-			transaction.failure_thread_id = threadId;
-			transaction.failure_error = updateErr;
-			return false;
-		}
-
-		return false;
-	}
-
-	bool ShouldRetryTransaction(const TransactionContext& transaction, const LONG operationError)
-	{
-		if (transaction.failure_kind == TransactionFailureKind::Operation)
-			return operationError == ERROR_ACCESS_DENIED;
-
-		if (transaction.failure_kind == TransactionFailureKind::Commit)
-			return transaction.failure_error == ERROR_ACCESS_DENIED;
-
-		return false;
-	}
-
-	// Opens every other thread of the process. Nothing is suspended yet, so allocating, waiting and logging are safe here
-	bool OpenAllThreads(TransactionContext& transaction)
-	{
-		const DWORD selfId = GetCurrentThreadId();
-		const HANDLE hSnap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
-		if (hSnap == INVALID_HANDLE_VALUE)
-		{
-			transaction.failure_kind = TransactionFailureKind::Snapshot;
-			transaction.failure_error = static_cast<LONG>(GetLastError());
-			Log::GetLog()->error("CreateToolhelp32Snapshot failed (err={})", transaction.failure_error);
-			return false;
-		}
-
-		const UniqueHandle snapshot(hSnap);
-
-		THREADENTRY32 te{ sizeof(te) };
-		if (!Thread32First(snapshot.get(), &te))
-		{
-			transaction.failure_kind = TransactionFailureKind::Enumeration;
-			transaction.failure_error = static_cast<LONG>(GetLastError());
-			Log::GetLog()->error("Thread32First failed (err={})", transaction.failure_error);
-			return false;
-		}
-
-		do
-		{
-			if (te.th32OwnerProcessID != GetCurrentProcessId() || te.th32ThreadID == selfId)
-				continue;
-
-			HANDLE hThread = nullptr;
-			if (!TryOpenThreadForTransaction(te.th32ThreadID, hThread, transaction))
-			{
-				if (transaction.failure_kind != TransactionFailureKind::None)
-					return false;
-
-				continue;
-			}
-
-			transaction.threads.push_back(ThreadHandle{ te.th32ThreadID, UniqueHandle(hThread) });
-		} while (Thread32Next(snapshot.get(), &te));
-
-		return true;
-	}
-
-	// Suspends the opened threads. From here until the transaction ends a suspended thread may own the heap or logger
-	// lock, so our own code must not allocate or log (Detours itself still allocates a small record per thread)
-	bool SuspendThreads(TransactionContext& transaction)
-	{
-		for (const auto& thread : transaction.threads)
-		{
-			if (!TryUpdateThreadForTransaction(thread.id, thread.handle.get(), transaction)
-				&& transaction.failure_kind != TransactionFailureKind::None)
-				return false;
-		}
-
-		return true;
-	}
-
-	// Aborts the pending Detours transaction, which also resumes its threads, unless it was committed
+	// Aborts the pending Detours transaction unless it was committed
 	class TransactionGuard
 	{
 	public:
@@ -346,9 +36,9 @@ namespace
 
 		LONG Commit()
 		{
-			const LONG err = DetourTransactionCommit();
-			pending_ = err != NO_ERROR;
-			return err;
+			const LONG error = DetourTransactionCommit();
+			pending_ = error != NO_ERROR;
+			return error;
 		}
 
 	private:
@@ -373,47 +63,6 @@ namespace
 			name.erase(dot);
 
 		return name;
-	}
-
-	bool RunTransaction(auto fn, TransactionContext& transaction, const bool* operationSucceeded = nullptr)
-	{
-		if (!OpenAllThreads(transaction))
-			return false;
-
-		if (DetourTransactionBegin() != NO_ERROR)
-		{
-			Log::GetLog()->error("DetourTransactionBegin failed");
-			return false;
-		}
-
-		LONG err = NO_ERROR;
-		{
-			TransactionGuard guard;
-
-			if (!SuspendThreads(transaction))
-				return false;
-
-			fn();
-
-			if (operationSucceeded && !*operationSucceeded)
-			{
-				transaction.failure_kind = TransactionFailureKind::Operation;
-				return false;
-			}
-
-			err = guard.Commit();
-		}
-
-		// Logged once the threads are running again
-		if (err != NO_ERROR)
-		{
-			transaction.failure_kind = TransactionFailureKind::Commit;
-			transaction.failure_error = err;
-			Log::GetLog()->error("DetourTransactionCommit failed (err={})", err);
-			return false;
-		}
-
-		return true;
 	}
 }
 
@@ -517,57 +166,57 @@ namespace API
 		}
 
 		LPVOID const previous_original = *hook.original;
-		TransactionContext transaction;
-		LONG attachErr = NO_ERROR;
-		bool ok = false;
 
-		for (int attempt = 0; attempt < kTransactionRetryCount; ++attempt)
+		// Only the installing thread takes part. Suspending the other threads could deadlock with a plugin that
+		// suspends threads itself, such as a profiler, or with a suspended thread that owned the heap lock
+		const auto attach = [&]() -> LONG
+			{
+				LONG error = DetourTransactionBegin();
+				if (error != NO_ERROR)
+					return error;
+
+				TransactionGuard transaction;
+
+				error = DetourUpdateThread(GetCurrentThread());
+				if (error != NO_ERROR)
+					return error;
+
+				LPVOID pointer = target.address;
+				PDETOUR_TRAMPOLINE trampoline = nullptr;
+				error = DetourAttachEx(&pointer, target.entry, &trampoline, nullptr, nullptr);
+				if (error != NO_ERROR)
+					return error;
+				if (trampoline == nullptr)
+					return ERROR_INVALID_FUNCTION;
+
+				// The trampoline is usable before the commit; the hook's original must be set before the
+				// engine can call into the entry stub
+				target.trampoline = trampoline;
+				SetThunkDestination(hook.thunk, trampoline);
+				*hook.original = hook.thunk;
+
+				return transaction.Commit();
+			};
+
+		LONG error = NO_ERROR;
+		for (int attempt = 0; attempt < kAttachRetryCount; ++attempt)
 		{
-			transaction.Reset();
-			transaction.attempts = static_cast<std::size_t>(attempt + 1);
+			if (attempt != 0)
+				Sleep(kAttachRetryDelayMs);
 
-			bool attachSucceeded = true;
-			attachErr = NO_ERROR;
-			LPVOID pointer = target.address;
-			PDETOUR_TRAMPOLINE trampoline = nullptr;
-
-			ok = RunTransaction([&]()
-				{
-					attachErr = DetourAttachEx(&pointer, target.entry, &trampoline, nullptr, nullptr);
-					if (attachErr != NO_ERROR || trampoline == nullptr)
-					{
-						attachSucceeded = false;
-						return;
-					}
-
-					// The trampoline is usable before the commit; the hook's original must be set before the
-					// engine can call into the entry stub
-					target.trampoline = trampoline;
-					SetThunkDestination(hook.thunk, trampoline);
-					*hook.original = hook.thunk;
-				}, transaction, &attachSucceeded);
-
-			if (ok)
-				break;
+			error = attach();
+			if (error == NO_ERROR)
+				return true;
 
 			target.trampoline = nullptr;
 			*hook.original = previous_original;
 
-			if (attempt + 1 >= kTransactionRetryCount || !ShouldRetryTransaction(transaction, attachErr))
+			if (error != ERROR_ACCESS_DENIED)
 				break;
-
-			Sleep(kTransactionRetryDelayMs);
 		}
 
-		if (!ok)
-		{
-			if (attachErr != NO_ERROR)
-				Log::GetLog()->error("[{}] Hook failed for {} (DetourAttach err={}, {})", ModuleName(hook.owner), hook.name, attachErr, DescribeTransactionFailure(transaction));
-			else
-				Log::GetLog()->error("[{}] Hook failed for {} ({})", ModuleName(hook.owner), hook.name, DescribeTransactionFailure(transaction));
-		}
-
-		return ok;
+		Log::GetLog()->error("[{}] Hook failed for {} (err={})", ModuleName(hook.owner), hook.name, error);
+		return false;
 	}
 
 	bool Hooks::SetHookInternal(const std::string& func_name, LPVOID detour, LPVOID* original)
