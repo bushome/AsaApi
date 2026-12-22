@@ -262,4 +262,16 @@ Test server with ASA 103.5 (Steam build 27513674) and its usual plugins. Local b
 | Internet outage of about two hours | Requests failed cleanly, the server kept running |
 | Request code against a server that cuts connections, on Linux with Windows stand-ins | 126 checks passed ([page](docs/changes/http-responses-and-callbacks.md#testing)) |
 
-Not run: an unload refused over RCON or the console, and the release package built by GitHub Actions.
+Not run: an unload refused over RCON or the console.
+
+### Release publication (22 December 2026)
+
+[AsaApi 3.2](https://github.com/bushome/AsaApi/releases/tag/v3.2) was built by GitHub Actions from `e1688e8b5b2134e835d6a158e4c1287dc07914b0`. Before publishing, the package contents were checked, its `AsaApi.dll` was found to export the same 205 functions as the tested local build, and it was booted on the test server. The public files are the ones checked:
+
+| File | SHA-256 |
+|---|---|
+| `AsaApi-3.2.zip` | `b718a005437c73169991627d74f1d4c6b4eec318aa33b73ababe1e84d2ce0b54` |
+| `AsaApi.lib` | `c80e6b2aeb826f4b14d032a797c4f7bff246a543a11e1f62e118e17f0e1a9b1c` |
+| `Version.dll` | `475329f68e17d683e7659932253eef0caf6e8f93ac995d02a47e8ec2413f278f` |
+
+The `v3.2` tag was first created on `18addaa` by mistake, the commit before the last hook change, and was moved to the built commit within minutes of publishing.
