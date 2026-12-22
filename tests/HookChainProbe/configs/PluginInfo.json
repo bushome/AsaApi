@@ -1,0 +1,7 @@
+{
+  "FullName": "HookChainProbe",
+  "Description": "ASA test server probe for adding and removing hooks that share one engine function",
+  "Version": 1.0,
+  "MinApiVersion": 2.11,
+  "Dependencies": []
+}

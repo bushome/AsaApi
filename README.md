@@ -6,9 +6,9 @@ This is an independently maintained fork of [ArkServerApi/AsaApi](https://github
 
 ## Releases
 
-Packages are available on the [Releases](https://github.com/bushome/AsaApi/releases) page. See the [3.1 compatibility notes](docs/changes/asaapi-3.1.md) for ASA 103.5 and the [3.0 change and verification notes](docs/changes/asaapi-3.0.md) for the preceding milestone.
+Packages are available on the [Releases](https://github.com/bushome/AsaApi/releases) page. See the 3.2 changes to [hooks and unloading](docs/changes/hook-chain-and-unload.md) and [HTTP requests](docs/changes/http-responses-and-callbacks.md), the [3.1 compatibility notes](docs/changes/asaapi-3.1.md) for ASA 103.5 and the [3.0 change and verification notes](docs/changes/asaapi-3.0.md) for the preceding milestone.
 
-AsaApi 3.1 retains **API compatibility 2.11** so plugins' `MinApiVersion` checks keep their meaning. The startup log shows `ARK:SA Api V2.11`, followed by `Fork build 3.1`. The DLL's product version is 3.1 and file version is 3.1.0.0.
+AsaApi 3.2 retains **API compatibility 2.11** so plugins' `MinApiVersion` checks keep their meaning. The startup log shows `ARK:SA Api V2.11`, followed by `Fork build 3.2`. The DLL's product version is 3.2 and file version is 3.2.0.0.
 
 - **Plugin compatibility:** the exported AsaApi functions stay compatible with 2.11. Update affected inline calls and rebuild plugins that use them. Use an offsets cache that matches the dedicated server executable and has been checked against these headers. [ASA 101.9 changes](docs/changes/asa-101-compat.md) · [ASA 103.5 changes](docs/changes/asaapi-3.1.md)
 - **OpenSSL:** releases ship only the OpenSSL 4 DLLs (`libssl-4-x64.dll`, `libcrypto-4-x64.dll`). Plugins built against OpenSSL 3.x need the `-3` DLLs, which are not included; they should be rebuilt against 4.x.
@@ -27,6 +27,8 @@ Each change has its own page in [docs/changes](docs/changes/README.md) with the 
 - Plugin-dispatched chat, console and RCON commands, tick, timer and chat-message callbacks catch C++ exceptions and report the responsible command or module rather than letting the exception escape into the engine. [3.0 details](docs/changes/asaapi-3.0.md)
 - `config.json` is read once, and a missing or broken config no longer stops the server from starting. [Details](docs/changes/config-read-once.md)
 - Async recurring timers stop when their plugin unloads, and a plugin DLL is never freed while one of its callbacks runs. [Details](docs/changes/async-timers-on-unload.md)
+- Removing one plugin's hook no longer detaches the other plugins' hooks on the same function, and a plugin that is still running isn't unloaded under itself. [Details](docs/changes/hook-chain-and-unload.md)
+- An HTTP response that is cut off part-way counts as failed instead of succeeding with missing data, and an exception in one plugin's response callback no longer drops the other plugins' responses. [Details](docs/changes/http-responses-and-callbacks.md)
 - No crash at shutdown in the timer's static destructor after a plugin has been reloaded (reproduced by Fonzie584). [Details](docs/changes/shutdown-static-destructors.md)
 
 ### Performance

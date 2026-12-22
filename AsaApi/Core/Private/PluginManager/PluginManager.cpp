@@ -1,5 +1,6 @@
 #include "PluginManager.h"
 
+#include <array>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -16,6 +17,36 @@
 #include "Requests.h"
 #include "../ApiConfig.h"
 #include "../CrashDiagnostics.h"
+
+namespace
+{
+	// True if the calling thread will return into the module, e.g. one of the plugin's hooks passed on the call that
+	// led here. Freeing the DLL then would crash the server as soon as that call returns.
+	bool IsRunningOnThisThread(HMODULE module)
+	{
+		std::array<void*, 256> frames{};
+		DWORD skip = 0;
+
+		while (true)
+		{
+			const USHORT count = RtlCaptureStackBackTrace(skip, static_cast<DWORD>(frames.size()), frames.data(), nullptr);
+			for (USHORT i = 0; i < count; ++i)
+			{
+				HMODULE owner = nullptr;
+				if (GetModuleHandleExW(
+						GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+						static_cast<LPCWSTR>(frames[i]), &owner)
+					&& owner == module)
+					return true;
+			}
+
+			if (count < frames.size())
+				return false;
+
+			skip += count;
+		}
+	}
+}
 
 namespace API
 {
@@ -241,6 +272,14 @@ namespace API
 			throw std::runtime_error("Plugin " + plugin_name + " does not exist");
 		}
 
+		// Checked before Plugin_Unload, so a refused plugin keeps working
+		if (IsRunningOnThisThread((*iter)->h_module))
+		{
+			throw std::runtime_error("Plugin " + plugin_name + " is handling the call that asked for the unload (one of its "
+				"hooks is still running), so it can't be unloaded this way. Use the other of RCON or the in-game console, "
+				"or restart the server.");
+		}
+
 		// Calls Plugin_Unload (if found) just before unloading DLL to let DLL gracefully clean up
 		// Note: DllMain callbacks during FreeLibrary is load-locked so we cannot do things like WaitForMultipleObjects on threads
 		using pfnPluginUnload = void(__fastcall*)();
@@ -443,6 +482,19 @@ namespace API
 					{
 						Log::GetLog()->warn(
 							"Plugin '{}' has PreventUnloading=true. "
+							"Update pending - restart the server to apply {}.dll.ArkApi.",
+							filename, filename);
+					}
+					continue;
+				}
+
+				// Before the world save, which would otherwise repeat on every check
+				if (IsRunningOnThisThread((*plugin_iter)->h_module))
+				{
+					if (prevent_unload_warned_plugins_.insert(filename).second)
+					{
+						Log::GetLog()->warn(
+							"Plugin '{}' hooks the game function this check runs from, so it can't be reloaded automatically. "
 							"Update pending - restart the server to apply {}.dll.ArkApi.",
 							filename, filename);
 					}

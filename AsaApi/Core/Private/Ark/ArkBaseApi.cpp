@@ -1,4 +1,5 @@
 #include "ArkBaseApi.h"
+#include "../ScopedHandle.h"
 #include "..\PluginManager\PluginManager.h"
 #include "..\Private\Offsets.h"
 #include "..\Private\Cache.h"
@@ -278,7 +279,7 @@ namespace API
 
 		bool FlushFileToDisk(const std::filesystem::path& path)
 		{
-			HANDLE fileHandle = CreateFileW(
+			const HANDLE openedFile = CreateFileW(
 				path.c_str(),
 				GENERIC_WRITE,
 				FILE_SHARE_READ,
@@ -286,12 +287,11 @@ namespace API
 				OPEN_EXISTING,
 				FILE_ATTRIBUTE_NORMAL,
 				nullptr);
-			if (fileHandle == INVALID_HANDLE_VALUE)
+			if (openedFile == INVALID_HANDLE_VALUE)
 				return false;
 
-			const bool succeeded = FlushFileBuffers(fileHandle) != FALSE;
-			CloseHandle(fileHandle);
-			return succeeded;
+			const UniqueHandle fileHandle(openedFile);
+			return FlushFileBuffers(fileHandle.get()) != FALSE;
 		}
 
 		void CleanupOldCacheGenerations(
@@ -351,7 +351,7 @@ namespace API
 
 	constexpr float api_version = 2.11f;
 	// Fork release label. api_version stays at upstream's number so plugins' MinApiVersion checks keep their meaning.
-	constexpr const char* fork_build = "3.1";
+	constexpr const char* fork_build = "3.2";
 
 	ArkBaseApi::ArkBaseApi()
 		: commands_(std::make_unique<AsaApi::Commands>()),

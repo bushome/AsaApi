@@ -108,6 +108,7 @@
     <ClInclude Include="Core\Private\CrashDiagnostics.h" />
     <ClInclude Include="Core\Private\Helpers.h" />
     <ClInclude Include="Core\Private\Hooks.h" />
+    <ClInclude Include="Core\Private\ScopedHandle.h" />
     <ClInclude Include="Core\Private\IBaseApi.h" />
     <ClInclude Include="Core\Private\Offsets.h" />
     <ClInclude Include="Core\Private\PDBReader\PDBReader.h" />

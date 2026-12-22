@@ -50,10 +50,13 @@ namespace AsaApi
 
 		void RemoveAllCommandsFromModule(HMODULE h_module);
 
-	private:
 		// Plugin file name without folder or extension, e.g. ArkShop; empty if unknown
 		static std::string ModuleLabel(HMODULE h_module);
 
+		// Logs an exception thrown by a plugin's command or callback. kind names the callback type.
+		static void ReportCallbackException(const char* kind, const FString& name, HMODULE h_module, const char* what);
+
+	private:
 		template <typename T>
 		struct Command
 		{
@@ -120,9 +123,6 @@ namespace AsaApi
 					return !data || data->h_module == h_module;
 				}), commands.end());
 		}
-
-		// Logs an exception thrown by a plugin's command or callback. kind names the callback type.
-		static void ReportCallbackException(const char* kind, const FString& name, HMODULE h_module, const char* what);
 
 		// Runs a plugin callback. An exception thrown out of it is logged instead of ending the server,
 		// since the game calls these from its own code without a try/catch.

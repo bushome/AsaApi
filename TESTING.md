@@ -244,3 +244,20 @@ Release candidate verification is complete. The GitHub-built package remains the
 ### Release publication (18 December 2026 UTC)
 
 [AsaApi 3.0](https://github.com/bushome/AsaApi/releases/tag/v3.0) was published at 03:56:57 UTC (17 December 2026, 22:56:57 Eastern). The public `v3.0` tag resolves to tested source commit `a2ac85f1f9ea729ac6753ca96e5a1a57d2fc2578`. The public `AsaApi-3.0.zip` is 29,745,844 bytes and has the same GitHub-reported SHA-256 (`6848790826f384bdd3076ebf550f26c3fc5549eef0f18edbcf3f0ecf9d935315`) as the verified draft; the `AsaApi.lib` and `Version.dll` assets are unchanged. The published package is the one tested above, not a subsequent rebuild. The [release notes](https://discord.com/channels/1563712290304426156/1582852009495756920/1583333467574501496) and [change record](https://discord.com/channels/1563712290304426156/1582274699306598450/1583333621043822592) were posted to the Fire Fly Gaming Solutions Discord.
+
+## AsaApi 3.2 (21–22 December 2026)
+
+Test server with ASA 103.5 (Steam build 27513674) and its usual plugins. Local build of the release branch.
+
+| Check | Result |
+|---|---|
+| Hook chain: remove and add hooks on a shared function with [HookChainProbe](tests/HookChainProbe/README.md) | Passed: the other hooks kept counting ([page](docs/changes/hook-chain-and-unload.md#testing)). Run on the hook changes before the HTTP changes were added |
+| Automatic reload of a plugin whose hook is running | Refused with one warning, no world save, the plugin kept working. Same build as above |
+| Boot on 3.2 | `Fork build 3.2`, all plugins loaded, 58,336 cache entries checked against the engine with no differences |
+| Player login, permission groups and stat perks, buying and selling in the shop | Worked |
+| Unload and load the probe with a player online and using the shop | Worked, no crash |
+| HTTPS webhook from PlayerLogin | Delivered |
+| Internet outage of about two hours | Requests failed cleanly, the server kept running |
+| Request code against a server that cuts connections, on Linux with Windows stand-ins | 126 checks passed ([page](docs/changes/http-responses-and-callbacks.md#testing)) |
+
+Not run: an unload refused over RCON or the console, and the release package built by GitHub Actions.

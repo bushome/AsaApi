@@ -1,6 +1,7 @@
 #pragma comment(lib, "libcrypto.lib")
 
 #include "Cache.h"
+#include "ScopedHandle.h"
 
 #include <array>
 #include <unordered_map>
@@ -97,7 +98,7 @@ namespace Cache
 			return false;
 		}
 
-		HANDLE temporaryFileHandle = CreateFileW(
+		const HANDLE openedFile = CreateFileW(
 			temporaryFile.c_str(),
 			GENERIC_WRITE,
 			FILE_SHARE_READ,
@@ -105,16 +106,17 @@ namespace Cache
 			OPEN_EXISTING,
 			FILE_ATTRIBUTE_NORMAL,
 			nullptr);
-		if (temporaryFileHandle == INVALID_HANDLE_VALUE)
+		if (openedFile == INVALID_HANDLE_VALUE)
 		{
 			Log::GetLog()->error("Error opening temporary metadata for flushing: " + temporaryFile.string());
 			std::filesystem::remove(temporaryFile, error);
 			return false;
 		}
 
-		const bool flushSucceeded = FlushFileBuffers(temporaryFileHandle) != FALSE;
+		API::UniqueHandle temporaryFileHandle(openedFile);
+		const bool flushSucceeded = FlushFileBuffers(temporaryFileHandle.get()) != FALSE;
 		const DWORD flushError = flushSucceeded ? ERROR_SUCCESS : GetLastError();
-		CloseHandle(temporaryFileHandle);
+		temporaryFileHandle.reset(); // closed before the file is removed or moved
 		if (!flushSucceeded)
 		{
 			Log::GetLog()->error(

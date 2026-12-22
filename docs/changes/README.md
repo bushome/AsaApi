@@ -6,6 +6,7 @@ New changes get a page here when they are added.
 
 - **[AsaApi 3.0 release milestone](asaapi-3.0.md)** — cumulative changes, new diagnostics and worker pooling, compatibility and the final release verification checklist.
 - [AsaApi 3.1 compatibility](asaapi-3.1.md) for ASA 103.5, including receiver changes and cache setup.
+- AsaApi 3.2: [hooks and plugin unloading](hook-chain-and-unload.md), [HTTP responses and callbacks](http-responses-and-callbacks.md).
 
 ## Bug fixes
 
@@ -17,6 +18,8 @@ New changes get a page here when they are added.
 - [`config.json` read once and never fatal](config-read-once.md)
 - [Async recurring timers stop when their plugin unloads](async-timers-on-unload.md)
 - [No crash in static destructors at shutdown](shutdown-static-destructors.md) (reproduced by Fonzie584)
+- [Hooks stay in place when another is removed, and a running plugin is not freed](hook-chain-and-unload.md) (3.2)
+- [Cut-off HTTP responses count as failed; one plugin's callback can't lose another's response](http-responses-and-callbacks.md) (3.2)
 
 ## Performance
 

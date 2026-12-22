@@ -7,6 +7,8 @@
 #include "../IBaseApi.h"
 #include "../Ark/ArkBaseApi.h"
 #include "../ApiConfig.h"
+#include "../Commands.h"
+#include "../CrashDiagnostics.h"
 
 #include <array>
 #include <atomic>
@@ -51,6 +53,7 @@
 #include <Poco/Path.h>
 #include <Poco/UTF8String.h>
 #include <Poco/NullStream.h>
+#include <Poco/Net/NetException.h>
 #include "Poco/Net/Context.h"
 #include "Poco/Net/PrivateKeyPassphraseHandler.h"
 #include "Poco/Net/HTTPSClientSession.h"
@@ -300,8 +303,8 @@ namespace API
 		bool LaunchPatch(const std::string &url, const std::function<void(bool, std::string)> &callback, const std::string &patch_data, const std::string &content_type, std::vector<std::string> headers, long connectionTimeout, long receiveTimeout, long sendTimeout, bool suppressErrors, HMODULE pluginModule);
 		bool LaunchDelete(const std::string &url, const std::function<void(bool, std::string)> &callback, std::vector<std::string> headers, long connectionTimeout, long receiveTimeout, long sendTimeout, bool suppressErrors, HMODULE pluginModule);
 
-		Poco::Net::HTTPRequest ConstructRequest(const std::string& url, Poco::Net::HTTPClientSession*& session, const std::vector<std::string>& headers, const std::string& request_type, long connectionTimeout, long receiveTimeout, long sendTimeout);
-		std::string GetResponse(Poco::Net::HTTPClientSession* session, Poco::Net::HTTPResponse& response); std::unordered_map<std::string, std::string> GetResponseHeaders(Poco::Net::HTTPResponse& response);
+		Poco::Net::HTTPRequest ConstructRequest(const std::string& url, std::unique_ptr<Poco::Net::HTTPClientSession>& session, const std::vector<std::string>& headers, const std::string& request_type, long connectionTimeout, long receiveTimeout, long sendTimeout);
+		std::string GetResponse(Poco::Net::HTTPClientSession& session, Poco::Net::HTTPResponse& response); std::unordered_map<std::string, std::string> GetResponseHeaders(Poco::Net::HTTPResponse& response);
 		void LogRequestError(const std::string& url, const Poco::Exception& exc);
 		void LogRequestError(const std::string& url, const char* what);
 
@@ -418,7 +421,7 @@ namespace API
 		Log::GetLog()->error("HTTP request to '{}' failed: {}", host, what ? what : "unknown exception");
 	}
 
-	Poco::Net::HTTPRequest Requests::impl::ConstructRequest(const std::string& url, Poco::Net::HTTPClientSession*& session,
+	Poco::Net::HTTPRequest Requests::impl::ConstructRequest(const std::string& url, std::unique_ptr<Poco::Net::HTTPClientSession>& session,
 		const std::vector<std::string>& headers, const std::string& request_type, long connectionTimeout, long receiveTimeout, long sendTimeout)
 	{
 		Poco::URI uri(url);
@@ -427,10 +430,10 @@ namespace API
 
 		if (uri.getScheme() == "https")
 			session = verify_certificates_
-				? new Poco::Net::HTTPSClientSession(uri.getHost(), uri.getPort(), GetVerifiedTLSContext())
-				: new Poco::Net::HTTPSClientSession(uri.getHost(), uri.getPort());
+				? std::make_unique<Poco::Net::HTTPSClientSession>(uri.getHost(), uri.getPort(), GetVerifiedTLSContext())
+				: std::make_unique<Poco::Net::HTTPSClientSession>(uri.getHost(), uri.getPort());
 		else
-			session = new Poco::Net::HTTPClientSession(uri.getHost(), uri.getPort());
+			session = std::make_unique<Poco::Net::HTTPClientSession>(uri.getHost(), uri.getPort());
 
 		if (connectionTimeout > 0L)
 			session->setConnectTimeout(Poco::Timespan(connectionTimeout, 0L));
@@ -455,16 +458,23 @@ namespace API
 		return request;
 	}
 
-	std::string Requests::impl::GetResponse(Poco::Net::HTTPClientSession* session, Poco::Net::HTTPResponse& response)
+	std::string Requests::impl::GetResponse(Poco::Net::HTTPClientSession& session, Poco::Net::HTTPResponse& response)
 	{
 		std::string response_body = "";
-		std::istream& rs = session->receiveResponse(response);
+		std::istream& rs = session.receiveResponse(response);
 
 		if (response.getStatus() == Poco::Net::HTTPResponse::HTTP_OK)
 		{
 			std::ostringstream oss;
 			Poco::StreamCopier::copyStream(rs, oss);
 			response_body = oss.str();
+
+			// The stream swallows a connection that drops or times out part-way and just ends early
+			if (const Poco::Exception* error = session.networkException())
+				error->rethrow();
+			if (rs.bad() || (response.hasContentLength()
+				&& response_body.size() != static_cast<std::uint64_t>(response.getContentLength64())))
+				throw Poco::Net::MessageException("the connection closed before the whole response arrived");
 		}
 		else
 		{
@@ -534,14 +544,16 @@ namespace API
 		const bool queued = Submit([this, url, headers, connectionTimeout, receiveTimeout, sendTimeout, suppressErrors, callbackId] {
 			std::string Result = "";
 			Poco::Net::HTTPResponse response(Poco::Net::HTTPResponse::HTTP_BAD_REQUEST);
-			Poco::Net::HTTPClientSession *session = nullptr;
+			std::unique_ptr<Poco::Net::HTTPClientSession> session;
+			bool completed = false;
 
 			try {
 				Poco::Net::HTTPRequest &&request =
 					ConstructRequest(url, session, headers, Poco::Net::HTTPRequest::HTTP_GET, 	connectionTimeout, receiveTimeout, sendTimeout);
 
 				session->sendRequest(request);
-				Result = GetResponse(session, response);
+				Result = GetResponse(*session, response);
+				completed = true;
 			} catch (const Poco::Exception &exc) {
 				if (!suppressErrors) LogRequestError(url, exc);
 			}
@@ -556,11 +568,9 @@ namespace API
 					LogRequestError(url, "unknown exception");
 			}
 
-			const bool success = (int)response.getStatus() >= 200 && (int)response.getStatus() < 300;
+			const bool success = completed && (int)response.getStatus() >= 200 && (int)response.getStatus() < 300;
 
 			EnqueueResult(std::move(Result), callbackId, success);
-			delete session;
-			session = nullptr;
 		});
 
 		if (!queued)
@@ -604,14 +614,16 @@ namespace API
 	{
 		Requests::RequestSyncData Result;
 		Poco::Net::HTTPResponse response(Poco::Net::HTTPResponse::HTTP_BAD_REQUEST);
-		Poco::Net::HTTPClientSession* session = nullptr;
+		std::unique_ptr<Poco::Net::HTTPClientSession> session;
+		bool completed = false;
 
 		try
 		{
 			Poco::Net::HTTPRequest&& request = pimpl->ConstructRequest(url, session, headers, Poco::Net::HTTPRequest::HTTP_GET, connectionTimeout, receiveTimeout, sendTimeout);
 
 			session->sendRequest(request);
-			Result.result = pimpl->GetResponse(session, response);
+			Result.result = pimpl->GetResponse(*session, response);
+			completed = true;
 		}
 		catch (const Poco::Exception& exc)
 		{
@@ -630,11 +642,9 @@ namespace API
 		}
 
 		Result.statusCode = (int)response.getStatus();
-		Result.success = (int)response.getStatus() >= 200
+		Result.success = completed && (int)response.getStatus() >= 200
 			&& (int)response.getStatus() < 300;
 
-		delete session;
-		session = nullptr;
 
 		return Result;
 	}
@@ -650,7 +660,8 @@ namespace API
 			std::string Result = "";
 			std::unordered_map<std::string, std::string> responseHeaders;
 			Poco::Net::HTTPResponse response(Poco::Net::HTTPResponse::HTTP_BAD_REQUEST);
-			Poco::Net::HTTPClientSession *session = nullptr;
+			std::unique_ptr<Poco::Net::HTTPClientSession> session;
+			bool completed = false;
 
 			try {
 				Poco::Net::HTTPRequest &&request =
@@ -662,8 +673,9 @@ namespace API
 				std::ostream & OutputStream = session->sendRequest(request);
 				OutputStream << post_data;
 
-				Result          = GetResponse(session, response);
+				Result          = GetResponse(*session, response);
 				responseHeaders = GetResponseHeaders(response);
+				completed = true;
 			} catch (const Poco::Exception &exc) {
 				if (!suppressErrors) LogRequestError(url, exc);
 			}
@@ -678,11 +690,9 @@ namespace API
 					LogRequestError(url, "unknown exception");
 			}
 
-			const bool success = (int)response.getStatus() >= 200 && (int)response.getStatus() < 300;
+			const bool success = completed && (int)response.getStatus() >= 200 && (int)response.getStatus() < 300;
 
 			EnqueueResult(std::move(Result), std::move(responseHeaders), callbackId, success);
-			delete session;
-			session = nullptr;
 		});
 
 		if (!queued)
@@ -699,7 +709,8 @@ namespace API
 				std::string Result = "";
 				std::unordered_map<std::string, std::string> responseHeaders;
 				Poco::Net::HTTPResponse response(Poco::Net::HTTPResponse::HTTP_BAD_REQUEST);
-				Poco::Net::HTTPClientSession* session = nullptr;
+				std::unique_ptr<Poco::Net::HTTPClientSession> session;
+				bool completed = false;
 
 				try
 				{
@@ -725,8 +736,9 @@ namespace API
 					std::ostream& OutputStream = session->sendRequest(request);
 					OutputStream << body;
 
-					Result = GetResponse(session, response);
+					Result = GetResponse(*session, response);
 					responseHeaders = GetResponseHeaders(response);
+					completed = true;
 				}
 				catch (const Poco::Exception& exc)
 				{
@@ -744,12 +756,10 @@ namespace API
 						LogRequestError(url, "unknown exception");
 				}
 
-				const bool success = (int)response.getStatus() >= 200
+				const bool success = completed && (int)response.getStatus() >= 200
 					&& (int)response.getStatus() < 300;
 
 				EnqueueResult(std::move(Result), std::move(responseHeaders), callbackId, success);
-				delete session;
-				session = nullptr;
 			}
 		);
 
@@ -851,7 +861,8 @@ namespace API
 		const bool queued = Submit([this, url, patch_data, content_type, headers, connectionTimeout, receiveTimeout, sendTimeout, suppressErrors, callbackId] {
 			std::string Result = "";
 			Poco::Net::HTTPResponse response(Poco::Net::HTTPResponse::HTTP_BAD_REQUEST);
-			Poco::Net::HTTPClientSession *session = nullptr;
+			std::unique_ptr<Poco::Net::HTTPClientSession> session;
+			bool completed = false;
 
 			try {
 				Poco::Net::HTTPRequest &&request =
@@ -864,7 +875,8 @@ namespace API
 				std::ostream &OutputStream = session->sendRequest(request);
 				OutputStream << patch_data;
 
-				Result = GetResponse(session, response);
+				Result = GetResponse(*session, response);
+				completed = true;
 			} catch (const Poco::Exception &exc) {
 				if (!suppressErrors) LogRequestError(url, exc);
 			}
@@ -879,11 +891,9 @@ namespace API
 					LogRequestError(url, "unknown exception");
 			}
 
-			const bool success = (int)response.getStatus() >= 200 && (int)response.getStatus() < 300;
+			const bool success = completed && (int)response.getStatus() >= 200 && (int)response.getStatus() < 300;
 
 			EnqueueResult(std::move(Result), callbackId, success);
-			delete session;
-			session = nullptr;
 		});
 
 		if (!queued)
@@ -945,14 +955,16 @@ namespace API
 		const bool queued = Submit([this, url, headers, connectionTimeout, receiveTimeout, sendTimeout, suppressErrors, callbackId] {
 			std::string Result = "";
 			Poco::Net::HTTPResponse response(Poco::Net::HTTPResponse::HTTP_BAD_REQUEST);
-			Poco::Net::HTTPClientSession *session = nullptr;
+			std::unique_ptr<Poco::Net::HTTPClientSession> session;
+			bool completed = false;
 
 			try {
 				Poco::Net::HTTPRequest &&request =
 					ConstructRequest(url, session, headers, Poco::Net::HTTPRequest::HTTP_DELETE, connectionTimeout, receiveTimeout, sendTimeout);
 
 				session->sendRequest(request);
-				Result = GetResponse(session, response);
+				Result = GetResponse(*session, response);
+				completed = true;
 			} catch (const Poco::Exception &exc) {
 				if (!suppressErrors) LogRequestError(url, exc);
 			}
@@ -967,11 +979,9 @@ namespace API
 					LogRequestError(url, "unknown exception");
 			}
 
-			const bool success = (int)response.getStatus() >= 200 && (int)response.getStatus() < 300;
+			const bool success = completed && (int)response.getStatus() >= 200 && (int)response.getStatus() < 300;
 
 			EnqueueResult(std::move(Result), callbackId, success);
-			delete session;
-			session = nullptr;
 		});
 
 		if (!queued)
@@ -1419,6 +1429,7 @@ namespace API
 			}
 
 			CallbackVariant callback;
+			HMODULE owner = nullptr;
 			{
 				std::lock_guard<std::mutex> lock(CallbackMutex_);
 				auto it = CallbacksMap_.find(request.callbackId);
@@ -1429,21 +1440,38 @@ namespace API
 				}
 
 				callback = std::move(it->second.callback);
+				owner = it->second.pluginModule;
 				CallbacksMap_.erase(it);
 			}
 
 			// Safe to invoke unlocked: `PluginManager::UnloadPlugin` runs on the game thread, same as Update().
 			// Caveat: self-unload from inside a callback is unsupported.
-			std::visit([&](auto&& cb) {
-				using T = std::decay_t<decltype(cb)>;
+			// One plugin's callback throwing must not lose the responses of the others behind it.
+			const std::string plugin = AsaApi::Commands::ModuleLabel(owner);
+			const CrashDiagnostics::Activity activity("HTTP response callback", owner, plugin, {}, request.callbackId);
+			try
+			{
+				std::visit([&](auto&& cb) {
+					using T = std::decay_t<decltype(cb)>;
 
-				if constexpr (std::is_same_v<T, std::function<void(bool, std::string)>>){
-					cb(request.success, std::move(request.result));
-				} else if constexpr (std::is_same_v<T, std::function<void(bool, std::string,std::unordered_map<std::string, std::string>)>>) {
-					cb(request.success, std::move(request.result), std::move(request.headers));
-				}
+					if constexpr (std::is_same_v<T, std::function<void(bool, std::string)>>){
+						cb(request.success, std::move(request.result));
+					} else if constexpr (std::is_same_v<T, std::function<void(bool, std::string,std::unordered_map<std::string, std::string>)>>) {
+						cb(request.success, std::move(request.result), std::move(request.headers));
+					}
 
-			}, callback);
+				}, callback);
+			}
+			catch (const std::exception& error)
+			{
+				AsaApi::Commands::ReportCallbackException("HTTP response callback",
+					FString(std::to_string(request.callbackId)), owner, error.what());
+			}
+			catch (...)
+			{
+				AsaApi::Commands::ReportCallbackException("HTTP response callback",
+					FString(std::to_string(request.callbackId)), owner, nullptr);
+			}
 		}
 	}
 

@@ -2165,6 +2165,9 @@
     <ClInclude Include="Core\Private\Hooks.h">
       <Filter>Source Files\Core\Private</Filter>
     </ClInclude>
+    <ClInclude Include="Core\Private\ScopedHandle.h">
+      <Filter>Source Files\Core\Private</Filter>
+    </ClInclude>
     <ClInclude Include="Core\Public\API\UE\Containers\ArrayView.h">
       <Filter>Source Files\Core\Public\API\UE\Containers</Filter>
     </ClInclude>
