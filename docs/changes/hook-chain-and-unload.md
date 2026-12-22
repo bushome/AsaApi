@@ -39,6 +39,6 @@ On 21 December 2026, on a test server with ASA 103.5 and its usual plugins loade
 
 On 22 December 2026, on 3.2 with a player online: the probe was unloaded and loaded again while the player bought and sold items in the shop. No crash, and the shop kept working.
 
-The runs above used builds that still paused the other threads when a function was hooked for the first time. The version without that passed 37 checks on Linux with Windows and Detours stand-ins (failed and retried installs, and 5.7 million calls from three threads while hooks were added and removed). It hasn't run on a game server yet.
+The runs above used builds that still paused the other threads when a function was hooked for the first time. The version without that passed 37 checks on Linux with Windows and Detours stand-ins (failed and retried installs, and 5.7 million calls from three threads while hooks were added and removed). It then ran on the same test server on 22 December 2026: it booted with no failed hooks, the probe was unloaded and loaded again while the server ran, and a player bought and sold items in the shop.
 
 Not tested: a plugin that pauses threads itself on ASA; an unload refused over RCON or the in-game console (it uses the same check as the automatic reload).

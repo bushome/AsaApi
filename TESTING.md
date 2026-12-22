@@ -256,9 +256,10 @@ Test server with ASA 103.5 (Steam build 27513674) and its usual plugins. Local b
 | Boot on 3.2 | `Fork build 3.2`, all plugins loaded, 58,336 cache entries checked against the engine with no differences |
 | Player login, permission groups and stat perks, buying and selling in the shop | Worked |
 | Unload and load the probe with a player online and using the shop | Worked, no crash |
-| Adding hooks without pausing other threads, on Linux with Windows and Detours stand-ins | 37 checks passed ([page](docs/changes/hook-chain-and-unload.md#testing)). Written after the server runs in this table |
+| Adding hooks without pausing other threads, on Linux with Windows and Detours stand-ins | 37 checks passed ([page](docs/changes/hook-chain-and-unload.md#testing)). Written after the other server runs in this table |
+| The same change on the test server | Booted on 3.2 with no `Hook failed for` lines, the probe unloaded and loaded again with the server running, bought and sold in the shop |
 | HTTPS webhook from PlayerLogin | Delivered |
 | Internet outage of about two hours | Requests failed cleanly, the server kept running |
 | Request code against a server that cuts connections, on Linux with Windows stand-ins | 126 checks passed ([page](docs/changes/http-responses-and-callbacks.md#testing)) |
 
-Not run: a server boot with the change that stops pausing other threads, an unload refused over RCON or the console, and the release package built by GitHub Actions.
+Not run: an unload refused over RCON or the console, and the release package built by GitHub Actions.
