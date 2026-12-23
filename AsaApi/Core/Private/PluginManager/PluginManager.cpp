@@ -156,6 +156,15 @@ namespace API
 			throw std::runtime_error("Plugin " + plugin_name + " requires newer API version!");
 		}
 
+		// Built before the DLL is loaded: after Plugin_Init has run, a bad PluginInfo.json value or a failed allocation
+		// would leave the plugin running but unknown to the API
+		auto plugin = std::make_shared<Plugin>(nullptr, plugin_name, plugin_info["FullName"],
+			plugin_info["Description"], plugin_info["Version"],
+			plugin_info["MinApiVersion"],
+			plugin_info["Dependencies"],
+			plugin_info.value("PreventUnloading", false));
+		loaded_plugins_.reserve(loaded_plugins_.size() + 1);
+
 		if (!dll_search_initialized_)
 		{
 			SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_DEFAULT_DIRS | LOAD_LIBRARY_SEARCH_USER_DIRS);
@@ -189,6 +198,8 @@ namespace API
 			throw std::runtime_error(
 				"Failed to load plugin - " + plugin_name + "\nError code: " + std::to_string(error_code));
 		}
+
+		plugin->h_module = h_module;
 
 		// Calls Plugin_Init (if found) after loading DLL
 		// Note: DllMain callbacks during LoadLibrary is load-locked so we cannot do things like WaitForMultipleObjects on threads
@@ -242,11 +253,7 @@ namespace API
 
 		EssentialPlugins::ClearCrashMarker(dir_path);
 
-		return loaded_plugins_.emplace_back(std::make_shared<Plugin>(h_module, plugin_name, plugin_info["FullName"],
-			plugin_info["Description"], plugin_info["Version"],
-			plugin_info["MinApiVersion"],
-			plugin_info["Dependencies"],
-			plugin_info.value("PreventUnloading", false)));
+		return loaded_plugins_.emplace_back(std::move(plugin));
 	}
 
 	void PluginManager::UnloadPlugin(const std::string& plugin_name) noexcept(false)

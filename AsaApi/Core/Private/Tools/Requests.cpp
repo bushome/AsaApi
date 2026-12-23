@@ -66,39 +66,48 @@ namespace API
 	namespace {
 		constexpr std::size_t MaxUtilityRedirects = 5;
 
+		struct CertificateStoreCloser
+		{
+			void operator()(void* store) const noexcept { CertCloseStore(store, 0); }
+		};
+
+		struct X509Freer
+		{
+			void operator()(X509* certificate) const noexcept { X509_free(certificate); }
+		};
+
 		std::size_t AddWindowsRootStoreToContext(SSL_CTX* sslContext, DWORD storeLocation)
 		{
-			HCERTSTORE certificateStore = CertOpenStore(
+			const std::unique_ptr<void, CertificateStoreCloser> certificateStore(CertOpenStore(
 				CERT_STORE_PROV_SYSTEM_W,
 				0,
 				0,
 				storeLocation | CERT_STORE_OPEN_EXISTING_FLAG | CERT_STORE_READONLY_FLAG,
-				L"ROOT");
-			if (certificateStore == nullptr)
+				L"ROOT"));
+			if (!certificateStore)
 				return 0;
 
 			X509_STORE* opensslStore = SSL_CTX_get_cert_store(sslContext);
 			std::size_t certificatesAdded = 0;
+			// Each call frees the certificate it is given, and the last one returns nullptr
 			PCCERT_CONTEXT certificate = nullptr;
-			while ((certificate = CertEnumCertificatesInStore(certificateStore, certificate)) != nullptr)
+			while ((certificate = CertEnumCertificatesInStore(certificateStore.get(), certificate)) != nullptr)
 			{
 				const unsigned char* encodedCertificate = certificate->pbCertEncoded;
-				X509* opensslCertificate = d2i_X509(
-					nullptr, &encodedCertificate, static_cast<long>(certificate->cbCertEncoded));
-				if (opensslCertificate == nullptr)
+				const std::unique_ptr<X509, X509Freer> opensslCertificate(d2i_X509(
+					nullptr, &encodedCertificate, static_cast<long>(certificate->cbCertEncoded)));
+				if (!opensslCertificate)
 				{
 					ERR_clear_error();
 					continue;
 				}
 
-				if (X509_STORE_add_cert(opensslStore, opensslCertificate) == 1)
+				if (X509_STORE_add_cert(opensslStore, opensslCertificate.get()) == 1)
 					++certificatesAdded;
 				else
 					ERR_clear_error(); // Duplicate roots are expected across Windows stores.
-				X509_free(opensslCertificate);
 			}
 
-			CertCloseStore(certificateStore, 0);
 			return certificatesAdded;
 		}
 

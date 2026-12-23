@@ -6,6 +6,7 @@
 #include "../PluginManager/PluginManager.h"
 #include "../IBaseApi.h"
 #include "../UE/ClassCacheState.h"
+#include "../ScopedHandle.h"
 #include <../Private/Ark/Globals.h>
 #include "Containers/UnrealString.h"
 #include "HAL/UnrealMemory.h"
@@ -209,15 +210,12 @@ namespace AsaApi
 
 		std::uint64_t mask = 0;
 
-		LPWSTR* argv;
-		int argc;
-		int i;
+		int argc = 0;
 		FString affinity = "";
 
-		argv = CommandLineToArgvW(GetCommandLineW(), &argc);
-		if (NULL != argv)
+		if (const API::UniqueLocalMemory<LPWSTR[]> argv(CommandLineToArgvW(GetCommandLineW(), &argc)); argv)
 		{
-			for (i = 0; i < argc; i++)
+			for (int i = 0; i < argc; i++)
 			{
 				FString arg(argv[i]);
 				FString param = "-affinity=";
@@ -230,8 +228,6 @@ namespace AsaApi
 					}
 				}
 			}
-
-			LocalFree(argv);
 		}
 
 		if (affinity.IsEmpty())

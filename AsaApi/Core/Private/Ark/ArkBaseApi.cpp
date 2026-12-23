@@ -13,6 +13,7 @@
 #include <cctype>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <optional>
 #include <random>
 #include <vector>
@@ -99,6 +100,19 @@ namespace API
 			functions->zerror_file = ZipError;
 			functions->opaque = nullptr;
 		}
+
+		struct ArchiveCloser
+		{
+			void operator()(void* archive) const noexcept { unzClose(archive); }
+		};
+		using UniqueArchive = std::unique_ptr<void, ArchiveCloser>;
+
+		// The entry of an archive that is open for reading
+		struct ArchiveEntryCloser
+		{
+			void operator()(void* archive) const noexcept { unzCloseCurrentFile(archive); }
+		};
+		using UniqueArchiveEntry = std::unique_ptr<void, ArchiveEntryCloser>;
 
 		constexpr std::size_t cache_metadata_version = 1;
 		constexpr std::size_t usable_cache_retry_attempts = 3;
@@ -277,21 +291,40 @@ namespace API
 			std::filesystem::remove_all(path, error);
 		}
 
+		// Removes the directory unless Keep is called
+		class TemporaryDirectory final
+		{
+		public:
+			explicit TemporaryDirectory(std::filesystem::path path) noexcept : path_(std::move(path))
+			{
+			}
+
+			~TemporaryDirectory()
+			{
+				if (!path_.empty())
+					RemoveDirectoryNoThrow(path_);
+			}
+
+			TemporaryDirectory(const TemporaryDirectory&) = delete;
+			TemporaryDirectory& operator=(const TemporaryDirectory&) = delete;
+
+			void Keep() noexcept { path_.clear(); }
+
+		private:
+			std::filesystem::path path_;
+		};
+
 		bool FlushFileToDisk(const std::filesystem::path& path)
 		{
-			const HANDLE openedFile = CreateFileW(
+			const UniqueHandle file = OwnHandle(CreateFileW(
 				path.c_str(),
 				GENERIC_WRITE,
 				FILE_SHARE_READ,
 				nullptr,
 				OPEN_EXISTING,
 				FILE_ATTRIBUTE_NORMAL,
-				nullptr);
-			if (openedFile == INVALID_HANDLE_VALUE)
-				return false;
-
-			const UniqueHandle fileHandle(openedFile);
-			return FlushFileBuffers(fileHandle.get()) != FALSE;
+				nullptr));
+			return file && FlushFileBuffers(file.get()) != FALSE;
 		}
 
 		void CleanupOldCacheGenerations(
@@ -746,27 +779,22 @@ namespace API
 
 		zlib_filefunc64_def fileFunctions{};
 		FillWideFileFunctions(&fileFunctions);
-		unzFile archive = unzOpen2_64(localFile.c_str(), &fileFunctions);
-		bool currentFileOpen = false;
-		auto failExtraction = [&]()
-		{
-			if (currentFileOpen)
-				unzCloseCurrentFile(archive);
-			if (archive != nullptr)
-				unzClose(archive);
-			RemoveDirectoryNoThrow(stagingDirectory);
-			return false;
-		};
 
-		if (archive == nullptr)
-			return failExtraction();
+		// Declared before the archive and the output files, so everything in it is closed when it is removed
+		TemporaryDirectory stagingGuard(stagingDirectory);
+
+		UniqueArchive archiveOwner(unzOpen2_64(localFile.c_str(), &fileFunctions));
+		if (!archiveOwner)
+			return false;
+
+		const unzFile archive = archiveOwner.get();
 
 		unz_global_info64 globalInfo{};
 		if (unzGetGlobalInfo64(archive, &globalInfo) != UNZ_OK || globalInfo.number_entry < 2
 			|| globalInfo.number_entry > 4
 			|| unzGoToFirstFile(archive) != UNZ_OK)
 		{
-			return failExtraction();
+			return false;
 		}
 
 		bool offsetsSeen = false;
@@ -784,7 +812,7 @@ namespace API
 			if (unzGetCurrentFileInfo64(archive, &fileInfo, nullptr, 0, nullptr, 0, nullptr, 0) != UNZ_OK
 				|| fileInfo.size_filename == 0 || fileInfo.size_filename > 1024)
 			{
-				return failExtraction();
+				return false;
 			}
 
 			std::vector<char> filenameBuffer(static_cast<std::size_t>(fileInfo.size_filename) + 1, '\0');
@@ -792,12 +820,12 @@ namespace API
 				archive, &fileInfo, filenameBuffer.data(), static_cast<uLong>(filenameBuffer.size()),
 				nullptr, 0, nullptr, 0) != UNZ_OK)
 			{
-				return failExtraction();
+				return false;
 			}
 
 			const std::string entryName(filenameBuffer.data(), static_cast<std::size_t>(fileInfo.size_filename));
 			if (entryName.find('\0') != std::string::npos)
-				return failExtraction();
+				return false;
 
 			fs::path outputFile;
 			bool* entrySeen = nullptr;
@@ -814,7 +842,7 @@ namespace API
 			else if (entryName == "cached_key.cache")
 			{
 				if (keySeen)
-					return failExtraction();
+					return false;
 				keySeen = true;
 			}
 			else if (entryName == "cached_offsets.txt")
@@ -825,7 +853,7 @@ namespace API
 			else
 			{
 				Log::GetLog()->error("Rejected unexpected cache archive entry: {}", entryName);
-				return failExtraction();
+				return false;
 			}
 
 			if (entrySeen != nullptr)
@@ -834,18 +862,18 @@ namespace API
 					|| fileInfo.uncompressed_size > maximumCacheEntrySize
 					|| totalCacheSize > maximumTotalCacheSize - fileInfo.uncompressed_size)
 				{
-					return failExtraction();
+					return false;
 				}
 				*entrySeen = true;
 				totalCacheSize += fileInfo.uncompressed_size;
 
 				if (unzOpenCurrentFile(archive) != UNZ_OK)
-					return failExtraction();
-				currentFileOpen = true;
+					return false;
+				UniqueArchiveEntry entry(archive);
 
 				std::ofstream output(outputFile, std::ios::binary | std::ios::trunc);
 				if (!output.is_open())
-					return failExtraction();
+					return false;
 
 				ZPOS64_T bytesWritten = 0;
 				bool readSucceeded = true;
@@ -872,30 +900,30 @@ namespace API
 				output.flush();
 				const bool outputSucceeded = output.good();
 				output.close();
-				const int closeResult = unzCloseCurrentFile(archive);
-				currentFileOpen = false;
+				// Closed by hand for the result: it reports a checksum mismatch
+				const int closeResult = unzCloseCurrentFile(entry.release());
 				if (!readSucceeded || !outputSucceeded || !output || closeResult != UNZ_OK
 					|| bytesWritten != fileInfo.uncompressed_size || !FlushFileToDisk(outputFile))
 				{
-					return failExtraction();
+					return false;
 				}
 			}
 
 			if ((index + 1) < globalInfo.number_entry && unzGoToNextFile(archive) != UNZ_OK)
-				return failExtraction();
+				return false;
 		}
 
-		const int archiveCloseResult = unzClose(archive);
-		archive = nullptr;
+		const int archiveCloseResult = unzClose(archiveOwner.release());
 		if (archiveCloseResult != UNZ_OK || !offsetsSeen || !bitfieldsSeen
 			|| !Cache::validateSerializedMap<intptr_t>(stagingDirectory / "cached_offsets.cache")
 			|| !Cache::validateSerializedMap<BitField>(stagingDirectory / "cached_bitfields.cache"))
 		{
-			return failExtraction();
+			return false;
 		}
 
 		Log::GetLog()->info("Cache files downloaded and processed successfully");
 		extractedCacheDirectory = stagingDirectory;
+		stagingGuard.Keep();
 		return true;
 	}
 

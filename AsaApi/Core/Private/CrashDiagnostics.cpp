@@ -1,4 +1,5 @@
 #include "CrashDiagnostics.h"
+#include "ScopedHandle.h"
 
 #include <array>
 #include <atomic>
@@ -309,13 +310,14 @@ namespace API::CrashDiagnostics
 
 		std::error_code error;
 		std::filesystem::create_directories(log_file.parent_path(), error);
-		const HANDLE file = CreateFileW(log_file.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-		                                nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-		if (file == INVALID_HANDLE_VALUE)
+		UniqueHandle file = OwnHandle(CreateFileW(log_file.c_str(), FILE_APPEND_DATA,
+		                                          FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+		                                          nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr));
+		if (!file)
 			return Status::OpenFailed;
 
 		// Open before the hook goes in, so a crash right after installing is reported
-		output_file.store(file);
+		output_file.store(file.get());
 		bool installed = false;
 		try
 		{
@@ -326,10 +328,13 @@ namespace API::CrashDiagnostics
 		}
 
 		if (installed && ReportCrash_original)
+		{
+			// Stays open until the process ends: a crash can happen at any point, shutdown included
+			file.release();
 			return Status::Enabled;
+		}
 
 		output_file.store(INVALID_HANDLE_VALUE);
-		CloseHandle(file);
 		return Status::HookFailed;
 	}
 

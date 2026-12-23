@@ -29,6 +29,7 @@ Each change has its own page in [docs/changes](docs/changes/README.md) with the 
 - Async recurring timers stop when their plugin unloads, and a plugin DLL is never freed while one of its callbacks runs. [Details](docs/changes/async-timers-on-unload.md)
 - Removing one plugin's hook no longer detaches the other plugins' hooks on the same function, adding a hook no longer pauses the server's other threads, and a plugin that is still running isn't unloaded under itself. [Details](docs/changes/hook-chain-and-unload.md)
 - An HTTP response that is cut off part-way counts as failed instead of succeeding with missing data, and an exception in one plugin's response callback no longer drops the other plugins' responses. [Details](docs/changes/http-responses-and-callbacks.md)
+- A bad value in `PluginInfo.json` is found before the plugin's DLL is loaded, and an interrupted cache download no longer leaves files behind. [Details](docs/changes/resource-ownership.md)
 - No crash at shutdown in the timer's static destructor after a plugin has been reloaded (reproduced by Fonzie584). [Details](docs/changes/shutdown-static-destructors.md)
 
 ### Performance
