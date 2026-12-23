@@ -12,7 +12,7 @@
     },
     "AutomaticCacheDownload": {
       "Enable": true,
-      "DownloadCacheURL": "https://cdn.pelayori.com/cache/",
+      "DownloadCacheURL": "https://cdn.bushome.dev/cache-alt/",
       "DownloadCacheURLs": [
         "https://cdn.pelayori.com/cache/",
         "https://cdn.shadowhunter.co.za/cache/",
