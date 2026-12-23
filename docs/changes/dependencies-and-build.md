@@ -15,7 +15,7 @@ The vcpkg MiniZip port stopped building its Windows file layer (`iowin32`) in 1.
 
 - Built with Visual Studio 2026 (v145 toolset).
 - Build warnings cleared, including C4191 from the OpenSSL headers, and the C4005 `_CRT_SECURE_NO_WARNINGS` redefinition that appeared in every plugin build when a project already defines it.
-- Releases are built by GitHub Actions when a `v<fork build>` tag is pushed. The zip unpacks into `ShooterGame\Binaries\Win64` and includes the Permissions plugin; `msdia140.dll` is not included.
+- Releases are built by GitHub Actions when a `v<fork build>` tag is pushed. The zip unpacks into `ShooterGame\Binaries\Win64` and includes the Permissions plugin. AsaApi doesn't use `msdia140.dll`.
 - The startup log shows the fork build on the line after `ARK:SA Api V2.11`.
 
 ## Compatibility
