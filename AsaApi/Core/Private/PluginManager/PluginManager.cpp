@@ -381,26 +381,33 @@ namespace API
 		const std::string dir_path = Tools::GetCurrentDir() + "/" + game_api->GetApiName() + "/Plugins/" + plugin_name;
 		const std::string config_path = dir_path + "/PluginInfo.json";
 
-		std::ifstream file{ config_path };
-		if (file.is_open())
-		{
-			file >> plugin_info;
-			file.close();
-		}
-
 		try
 		{
+			std::ifstream file{ config_path };
+			if (file.is_open())
+			{
+				file >> plugin_info;
+			}
+
 			plugin_info_result["FullName"] = plugin_info.value("FullName", "");
 			plugin_info_result["Description"] = plugin_info.value("Description", "No description");
 			plugin_info_result["Version"] = plugin_info.value("Version", 1.00f);
 			plugin_info_result["MinApiVersion"] = plugin_info.value("MinApiVersion", .0f);
 			plugin_info_result["Dependencies"] = plugin_info.value("Dependencies", std::vector<std::string>{});
-			plugin_info_result["PreventUnloading"] = plugin_info.value("PreventUnloading", false);
 		}
 		catch (const std::exception& error)
 		{
-			Log::GetLog()->warn("({}) {}", __FUNCTION__, error.what());
+			throw std::runtime_error("Plugin " + plugin_name + " was not loaded, its PluginInfo.json has a mistake: " + error.what());
 		}
+
+		// A mistake here never kept a plugin from loading
+		const auto prevent_unloading = plugin_info.find("PreventUnloading");
+		const bool has_value = prevent_unloading != plugin_info.end();
+		if (has_value && !prevent_unloading->is_boolean())
+		{
+			Log::GetLog()->warn("PreventUnloading in PluginInfo.json of {} must be true or false. It is ignored", plugin_name);
+		}
+		plugin_info_result["PreventUnloading"] = has_value && prevent_unloading->is_boolean() && prevent_unloading->get<bool>();
 
 		return plugin_info_result;
 	}
