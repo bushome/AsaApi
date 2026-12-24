@@ -434,7 +434,7 @@ namespace API
 			if (fileHash.empty())
 				return false;
 
-			const std::string defaultCDNUrl = "https://cdn.pelayori.com/cache/";
+			const std::string defaultCDNUrl = "https://cdn.bushome.dev/cache-alt/";
 
 			const DWORD dllFlags = LOAD_LIBRARY_SEARCH_APPLICATION_DIR |
 				LOAD_LIBRARY_SEARCH_DEFAULT_DIRS |
@@ -468,6 +468,7 @@ namespace API
 			if (!cacheDownloadUrl.empty() && cacheDownloadUrl.back() != '/')
 				cacheDownloadUrl.push_back('/');
 			std::vector<std::string> cacheDownloadUrls = AsaApi::Config::Value(autoCacheConfig, "DownloadCacheURLs", std::vector<std::string>{
+				defaultCDNUrl,
 				"https://cdn.pelayori.com/cache/",
 				"https://cdn.shadowhunter.co.za/cache/",
 				"https://cdn.shadowhunter-systems.co.za/cache/"

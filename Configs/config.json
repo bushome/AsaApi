@@ -14,6 +14,7 @@
       "Enable": true,
       "DownloadCacheURL": "https://cdn.bushome.dev/cache-alt/",
       "DownloadCacheURLs": [
+        "https://cdn.bushome.dev/cache-alt/",
         "https://cdn.pelayori.com/cache/",
         "https://cdn.shadowhunter.co.za/cache/",
         "https://cdn.shadowhunter-systems.co.za/cache/",
