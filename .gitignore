@@ -294,4 +294,4 @@ __pycache__/
 /replace_offsets.py
 
 # Generated crash probe binaries and staging output (build the probe against the candidate).
-/tests/CrashProbe/out/
+/tests/*/out/
