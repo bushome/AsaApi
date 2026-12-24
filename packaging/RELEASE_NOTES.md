@@ -1,10 +1,11 @@
-**AsaApi 3.2** makes hooks, plugin unloading and HTTP requests more reliable. It includes everything in 3.1 for **ASA 103.5 (Steam build 27513674)** and uses the same offsets cache. No exports changed, so plugins that work on 3.1 don't need a rebuild. The DLL product version is 3.2, the file version is 3.2.0.0, and the plugin-facing API version remains 2.11.
+**AsaApi 3.3** handles failed plugin updates safely and can tell you when a new version is out. It was tested on **ASA 104.5**. No exports or headers changed, so plugins that work on 3.2 don't need a rebuild. The DLL product version is 3.3, the file version is 3.3.0.0, and the plugin-facing API version remains 2.11.
 
-- **Hooks:** removing one plugin's hook no longer detaches and re-adds the other plugins' hooks on that function. Adding a hook no longer pauses the server's other threads, which could freeze the server when a plugin such as a profiler pauses threads itself. [Details](https://github.com/bushome/AsaApi/blob/v3.2/docs/changes/hook-chain-and-unload.md)
-- **Unloading:** `plugins.unload` and the automatic reload refuse to free a plugin whose hook is still running, which could crash the server. The reply or the log gives the reason. [Details](https://github.com/bushome/AsaApi/blob/v3.2/docs/changes/hook-chain-and-unload.md)
-- **HTTP requests:** a response cut off part-way now counts as failed. Before, the plugin was told it succeeded, with missing data. An exception in one plugin's callback no longer drops other plugins' responses. [Details](https://github.com/bushome/AsaApi/blob/v3.2/docs/changes/http-responses-and-callbacks.md)
+- **Failed plugin updates:** when a plugin fails to unload during an automatic update, the server no longer saves the world every few seconds or goes down. If the new version doesn't load, the old one is put back. [Details](https://github.com/bushome/AsaApi/blob/v3.3/docs/changes/failed-plugin-updates.md)
+- **Update check (off by default):** set `UpdateCheck` to `true` to get one line in the API log when a newer release is out, and `UpdateWebhook` to get it in a Discord channel too. It never downloads or installs anything. [Details](https://github.com/bushome/AsaApi/blob/v3.3/docs/changes/update-check.md)
+- **Mistakes in `PluginInfo.json`:** a value of the wrong type now stops that plugin from loading, with one log line that names the plugin and the mistake. Before, the plugin ran without the API being able to unload it. If a plugin stops loading after this update, look for that line. [Details](https://github.com/bushome/AsaApi/blob/v3.3/docs/changes/resource-ownership.md)
+- **Offsets cache:** the default download address is now `https://cdn.bushome.dev/cache-alt/`, with the previous addresses as fallbacks.
 
-Updating from 3.0 or earlier: plugins that use the inline accessors changed in 3.1 need call-site updates and a rebuild. [3.1 changes and cache setup](https://github.com/bushome/AsaApi/blob/v3.2/docs/changes/asaapi-3.1.md)
+Updating from 3.0 or earlier: plugins that use the inline accessors changed in 3.1 need call-site updates and a rebuild. [3.1 changes and cache setup](https://github.com/bushome/AsaApi/blob/v3.3/docs/changes/asaapi-3.1.md)
 
 > [!IMPORTANT]
 > **OpenSSL: only the 4.1 DLLs are included.** `libssl-4-x64.dll` and `libcrypto-4-x64.dll` replace the 3.x DLLs that came with the official AsaApi release zip. A plugin built against OpenSSL 3.x loads `libssl-3-x64.dll` / `libcrypto-3-x64.dll` by name, so it will not load without them. Such plugins need rebuilding against OpenSSL 4.x. Unzipping this release does not remove any `-3` DLLs already in your `Win64` folder.
@@ -14,8 +15,8 @@ Updating from 3.0 or earlier: plugins that use the inline accessors changed in 3
 1. Stop the server.
 2. Unzip into `ARK\ShooterGame\Binaries\Win64` (the zip's root is that folder).
 3. Keep your own config files: if you already have `config.json` in `Win64` or `ArkApi\Plugins\Permissions\config.json`, don't overwrite them with the ones in the zip.
-4. On build 27513674 with automatic download enabled, set `settings.AutomaticCacheDownload.DownloadCacheURL` to `https://cdn.bushome.dev/cache-alt/`. With automatic download disabled, copy the full verified `ArkApi\Cache` from a test instance on the same executable. [Cache archive for 27513674](https://cdn.bushome.dev/cache-alt/d1b0891da66c75890d467a8a341187d07ddaedf556798e3befdc81c9b636b9a1.zip)
-5. Start through `AsaApiLoader.exe`. The API log shows `ARK:SA Api V2.11`, then `Fork build 3.2`.
+4. If you keep a `config.json` from 3.2 or earlier, set `settings.AutomaticCacheDownload.DownloadCacheURL` to `https://cdn.bushome.dev/cache-alt/`. With automatic download disabled, copy the full verified `ArkApi\Cache` from a test instance on the same executable. To use the update check, add `"UpdateCheck": true` under `settings`.
+5. Start through `AsaApiLoader.exe`. The API log shows `ARK:SA Api V2.11`, then `Fork build 3.3`.
 
 ### Files
 
