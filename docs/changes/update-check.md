@@ -38,4 +38,7 @@ This is the check from [AseApi-Aquatica](https://github.com/bushome/AseApi-Aquat
 
 On 23 December 2026 this version was compiled on Linux with stand-ins for the API's timer, requests and log, and run against a local server in place of GitHub and Discord, with the same results.
 
-Not run yet: a Visual Studio build, and the check on an ASA server.
+On 24 December 2026 (server time) a Visual Studio build of 3.3 ran on the ASA test server (29 plugins) with the check on, against the real GitHub and Discord:
+
+- It reported itself as the latest version.
+- A copy of the same build with its version changed to 3.1 logged that 3.2 is available, with the link, and posted the same line to Discord once. After a restart it logged the line again and posted nothing.
