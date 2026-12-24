@@ -115,6 +115,7 @@
     <ClInclude Include="Core\Private\PluginManager\EssentialPlugins.h" />
     <ClInclude Include="Core\Private\PluginManager\PluginManager.h" />
     <ClInclude Include="Core\Private\PluginManager\ReloadRetry.h" />
+    <ClInclude Include="Core\Private\CacheMirrors.h" />
     <ClInclude Include="Core\Public\API\ARK\Actor.h" />
     <ClInclude Include="Core\Public\API\ARK\Ark.h" />
     <ClInclude Include="Core\Public\API\ARK\Buff.h" />
@@ -129,6 +130,8 @@
     <ClInclude Include="Core\Public\API\Base.h" />
     <ClInclude Include="Core\Public\API\Enums.h" />
     <ClInclude Include="Core\Public\API\Fields.h" />
+    <ClInclude Include="Core\Public\API\NameCache.h" />
+    <ClInclude Include="Core\Public\API\Helpers\SharedCache.h" />
     <ClInclude Include="Core\Public\API\Helpers\Helpers.h" />
     <ClInclude Include="Core\Public\API\UE\Algo\Accumulate.h" />
     <ClInclude Include="Core\Public\API\UE\Algo\AllOf.h" />

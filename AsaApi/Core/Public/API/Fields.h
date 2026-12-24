@@ -11,6 +11,10 @@
 #include <stdexcept>
 
 #include "Base.h"
+#include "NameCache.h"
+
+// The overloads that take a string literal remember what the name resolved to (see NameCache.h). They are the ones every
+// wrapper uses. A name built at run time goes through the std::string overloads and is looked up each time.
 
 template <typename RT, typename... ArgsTypes, typename... Args>
 RT NativeCall(const void* _this, const std::string& func_name, Args&&... args)
@@ -32,6 +36,27 @@ RT NativeCall(nullptr_t, const std::string& funcName, Args&&... args)
 	return static_cast<RT(__fastcall*)(ArgsTypes ...)>(GetAddress(funcName))(std::forward<Args>(args)...);
 }
 
+template <typename RT, typename... ArgsTypes, std::size_t N, typename... Args>
+RT NativeCall(const void* _this, const char (&func_name)[N], Args&&... args)
+{
+	return static_cast<RT(__fastcall*)(DWORD64, ArgsTypes ...)>(AsaApi::detail::FunctionAddress(func_name))(
+		reinterpret_cast<DWORD64>(_this), std::forward<Args>(args)...);
+}
+
+template <typename RT, typename... ArgsTypes, std::size_t N, typename... Args>
+RT NativeCall(void* _this, const char (&func_name)[N], Args&&... args)
+{
+	return static_cast<RT(__fastcall*)(DWORD64, ArgsTypes ...)>(AsaApi::detail::FunctionAddress(func_name))(
+		reinterpret_cast<DWORD64>(_this), std::forward<Args>(args)...);
+}
+
+template <typename RT, typename... ArgsTypes, std::size_t N, typename... Args>
+RT NativeCall(nullptr_t, const char (&func_name)[N], Args&&... args)
+{
+	return static_cast<RT(__fastcall*)(ArgsTypes ...)>(AsaApi::detail::FunctionAddress(func_name))(
+		std::forward<Args>(args)...);
+}
+
 template <typename RT>
 RT GetNativeField(const void* _this, const std::string& field_name)
 {
@@ -50,20 +75,37 @@ RT GetNativeDataPointerField(const std::string& field_name)
 	return reinterpret_cast<RT>(GetDataAddress(field_name));
 }
 
+template <typename RT, std::size_t N>
+RT GetNativeField(const void* _this, const char (&field_name)[N])
+{
+	return *reinterpret_cast<RT*>(AsaApi::detail::FieldAddress(_this, field_name));
+}
+
+template <typename RT, std::size_t N>
+RT GetNativePointerField(const void* _this, const char (&field_name)[N])
+{
+	return reinterpret_cast<RT>(AsaApi::detail::FieldAddress(_this, field_name));
+}
+
+template <typename RT, std::size_t N>
+RT GetNativeDataPointerField(const char (&field_name)[N])
+{
+	return reinterpret_cast<RT>(AsaApi::detail::DataAddress(field_name));
+}
+
 namespace AsaApi::detail
 {
-    inline void ValidateBitFieldMetadata(const BitField& field, const std::string& key)
+    inline void ValidateBitFieldMetadata(const BitField& field, const char* key)
     {
         if (field.length == 0 || field.length > 8 || field.num_bits == 0 || field.num_bits > 64 ||
             field.bit_position >= 64 || field.bit_position + field.num_bits > field.length * 8)
-            throw std::runtime_error("Invalid bitfield metadata: " + key);
+            throw std::runtime_error(std::string("Invalid bitfield metadata: ") + key);
     }
 }
 
-template <typename RT, typename T>
-RT GetNativeBitField(const LPVOID _this, const std::string& field_name)
+template <typename RT>
+RT ReadNativeBits(const BitField& field, const char* field_name)
 {
-    const auto field = GetBitField(_this, field_name);
     AsaApi::detail::ValidateBitFieldMetadata(field, field_name);
     const auto first_byte = field.bit_position / 8;
     const auto shift = field.bit_position % 8;
@@ -80,10 +122,9 @@ RT GetNativeBitField(const LPVOID _this, const std::string& field_name)
     return static_cast<RT>(value);
 }
 
-template <typename RT, typename T>
-void SetNativeBitField(LPVOID _this, const std::string& field_name, RT new_value)
+template <typename RT>
+void WriteNativeBits(const BitField& field, const char* field_name, RT new_value)
 {
-    const auto field = GetBitField(_this, field_name);
     AsaApi::detail::ValidateBitFieldMetadata(field, field_name);
     const auto first_byte = field.bit_position / 8;
     const auto shift = field.bit_position % 8;
@@ -96,6 +137,30 @@ void SetNativeBitField(LPVOID _this, const std::string& field_name, RT new_value
     std::memcpy(bytes, &storage, byte_count);
 }
 
+template <typename RT, typename T>
+RT GetNativeBitField(const LPVOID _this, const std::string& field_name)
+{
+	return ReadNativeBits<RT>(GetBitField(_this, field_name), field_name.c_str());
+}
+
+template <typename RT, typename T>
+void SetNativeBitField(LPVOID _this, const std::string& field_name, RT new_value)
+{
+	WriteNativeBits<RT>(GetBitField(_this, field_name), field_name.c_str(), new_value);
+}
+
+template <typename RT, typename T, std::size_t N>
+RT GetNativeBitField(const LPVOID _this, const char (&field_name)[N])
+{
+	return ReadNativeBits<RT>(AsaApi::detail::FieldBits(_this, field_name), field_name);
+}
+
+template <typename RT, typename T, std::size_t N>
+void SetNativeBitField(LPVOID _this, const char (&field_name)[N], RT new_value)
+{
+	WriteNativeBits<RT>(AsaApi::detail::FieldBits(_this, field_name), field_name, new_value);
+}
+
 template <typename T, size_t size>
 class FieldArray
 {
@@ -104,6 +169,12 @@ public:
 		: value_(GetNativePointerField<T*>(parent, field_name))
 	{
 
+	}
+
+	template <std::size_t N>
+	FieldArray(void* parent, const char (&field_name)[N])
+		: value_(GetNativePointerField<T*>(parent, field_name))
+	{
 	}
 
 	T* operator()()
@@ -127,6 +198,12 @@ class DataValue
 {
 public:
 	DataValue(const std::string& field_name)
+		: value_(GetNativeDataPointerField<T*>(field_name))
+	{
+	}
+
+	template <std::size_t N>
+	DataValue(const char (&field_name)[N])
 		: value_(GetNativeDataPointerField<T*>(field_name))
 	{
 	}
@@ -167,42 +244,71 @@ public:
 	{
 	}
 
+	template <std::size_t N>
+	BitFieldValue(void* parent, const char (&field_name)[N])
+		: parent_(parent), literal_(field_name)
+	{
+	}
+
 	RT operator()() const
 	{
-        if constexpr (std::is_same_v<RT, bool>)
-        {
-            bool value;
-            if (AsaApi::detail::ReadLegacyBoolean(parent_, field_name_, value)) return value;
-        }
-		return GetNativeBitField<RT, T>(parent_, field_name_);
+		return Get();
 	}
 
 	BitFieldValue& operator=(RT other)
 	{
-        if constexpr (std::is_same_v<RT, bool>)
-            if (AsaApi::detail::WriteLegacyBoolean(parent_, field_name_, other)) return *this;
-		SetNativeBitField<RT, T>(parent_, field_name_, other);
+		Set(other);
 		return *this;
 	}
 
 	RT Get() const
 	{
-        if constexpr (std::is_same_v<RT, bool>)
-        {
-            bool value;
-            if (AsaApi::detail::ReadLegacyBoolean(parent_, field_name_, value)) return value;
-        }
-		return GetNativeBitField<RT, T>(parent_, field_name_);
+		BitField field;
+		if (FindRemembered(field))
+			return ReadNativeBits<RT>(field, literal_);
+
+		const std::string name = Name();
+		if constexpr (std::is_same_v<RT, bool>)
+		{
+			bool value;
+			if (AsaApi::detail::ReadLegacyBoolean(parent_, name, value)) return value;
+		}
+		return ReadNativeBits<RT>(LookUp(name), name.c_str());
 	}
 
 	void Set(RT other)
 	{
-        if constexpr (std::is_same_v<RT, bool>)
-            if (AsaApi::detail::WriteLegacyBoolean(parent_, field_name_, other)) return;
-		SetNativeBitField<RT, T>(parent_, field_name_, other);
+		BitField field;
+		if (FindRemembered(field))
+		{
+			WriteNativeBits<RT>(field, literal_, other);
+			return;
+		}
+
+		const std::string name = Name();
+		if constexpr (std::is_same_v<RT, bool>)
+			if (AsaApi::detail::WriteLegacyBoolean(parent_, name, other)) return;
+		WriteNativeBits<RT>(LookUp(name), name.c_str(), other);
 	}
 
 private:
+	// Legacy names never get this far: they are answered before the lookup that would remember them
+	bool FindRemembered(BitField& field) const
+	{
+		return literal_ != nullptr && AsaApi::detail::FindFieldBits(parent_, literal_, field);
+	}
+
+	std::string Name() const
+	{
+		return literal_ != nullptr ? std::string(literal_) : field_name_;
+	}
+
+	BitField LookUp(const std::string& name) const
+	{
+		return literal_ != nullptr ? AsaApi::detail::ResolveBitField(parent_, literal_) : GetBitField(parent_, name);
+	}
+
 	void* parent_;
+	const char* literal_ = nullptr;
 	std::string field_name_;
 };
