@@ -1,9 +1,19 @@
-**AsaApi 3.3** handles failed plugin updates safely and can tell you when a new version is out. It was tested on **ASA 104.5**. No exports or headers changed, so plugins that work on 3.2 don't need a rebuild. The DLL product version is 3.3, the file version is 3.3.0.0, and the plugin-facing API version remains 2.11.
+**AsaApi 3.3** finds the offsets cache more reliably, handles failed plugin updates safely, makes rebuilt plugins faster and can tell you when a new version is out. Plugins that work on 3.2 don't need a rebuild, but only plugins rebuilt with the 3.3 headers get the faster lookups and the new checks. The DLL product version is 3.3, the file version is 3.3.0.0, and the plugin-facing API version remains 2.11.
 
+- **Offsets cache:** the default download address is now `https://cdn.bushome.dev/cache-alt/`, with the previous addresses as fallbacks. If an address doesn't have the file or has a broken one, the next one is tried at once. With a good local cache, a failed update check no longer holds up the start. [Details](https://github.com/bushome/AsaApi/blob/v3.3/docs/changes/cache-mirrors.md)
 - **Failed plugin updates:** when a plugin fails to unload during an automatic update, the server no longer saves the world every few seconds or goes down. If the new version doesn't load, the old one is put back. [Details](https://github.com/bushome/AsaApi/blob/v3.3/docs/changes/failed-plugin-updates.md)
 - **Update check (off by default):** set `UpdateCheck` to `true` to get one line in the API log when a newer release is out, and `UpdateWebhook` to get it in a Discord channel too. It never downloads or installs anything. [Details](https://github.com/bushome/AsaApi/blob/v3.3/docs/changes/update-check.md)
 - **Mistakes in `PluginInfo.json`:** a value of the wrong type now stops that plugin from loading, with one log line that names the plugin and the mistake. Before, the plugin ran without the API being able to unload it. If a plugin stops loading after this update, look for that line. [Details](https://github.com/bushome/AsaApi/blob/v3.3/docs/changes/resource-ownership.md)
-- **Offsets cache:** the default download address is now `https://cdn.bushome.dev/cache-alt/`, with the previous addresses as fallbacks.
+- **`Version.dll`:** if `ArkApi\AsaApi.dll` is missing or can't be loaded, the server starts without the API and `logs\AsaApiLoader.log` says why. Before, it didn't start.
+
+For plugin developers, after a rebuild with the 3.3 headers:
+
+- **Faster field access and native calls:** each name is looked up once and remembered. [Details](https://github.com/bushome/AsaApi/blob/v3.3/docs/changes/remembered-lookups.md)
+- **Null checks** in the player and world helpers, and `RunHiddenCommand` hides the command. [Details](https://github.com/bushome/AsaApi/blob/v3.3/docs/changes/helper-checks.md)
+
+Without a rebuild:
+
+- **HTTP requests:** form fields are encoded correctly, and the body of a 201 or 202 reply reaches the plugin instead of the text `201 Created`. [Details](https://github.com/bushome/AsaApi/blob/v3.3/docs/changes/http-form-fields-and-replies.md)
 
 Updating from 3.0 or earlier: plugins that use the inline accessors changed in 3.1 need call-site updates and a rebuild. [3.1 changes and cache setup](https://github.com/bushome/AsaApi/blob/v3.3/docs/changes/asaapi-3.1.md)
 

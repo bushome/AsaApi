@@ -17,7 +17,7 @@ permissions:
 
 env:
   LOADER_REPO: bushome/AsaApiLoader
-  LOADER_TAG: v1.1.0
+  LOADER_TAG: v2.0.0
   PLUGINS_REPO: bushome/ASA-Plugins
   # Pin the verified Permissions 2.0 source rather than whatever happens to be on master at build time.
   PLUGINS_REF: 78a8f0a8bf2c83efafc4ed049ab3ab977979ba64

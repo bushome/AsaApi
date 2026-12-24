@@ -22,11 +22,15 @@ New changes get a page here when they are added.
 - [Cut-off HTTP responses count as failed; one plugin's callback can't lose another's response](http-responses-and-callbacks.md) (3.2)
 - [Resources released on every path; a bad `PluginInfo.json` value can't leave a plugin running unnoticed](resource-ownership.md)
 - [A plugin update that fails no longer repeats, loses the plugin or ends the server](failed-plugin-updates.md)
+- [The offsets cache comes from the next address when one doesn't have it](cache-mirrors.md) (3.3)
+- [HTTP form fields are encoded, and 201 and 202 replies keep their body](http-form-fields-and-replies.md) (3.3)
+- [Null checks in the helpers, hidden commands, old logs](helper-checks.md) (3.3)
 
 ## Performance
 
 - [Offsets cache parsed once, in a single pass](cache-single-parse.md)
 - [One hash lookup per offset and bitfield access](offset-single-lookup.md)
+- [Plugins remember what they looked up](remembered-lookups.md) (3.3)
 - [Script struct lookups cached per type](script-struct-cache.md)
 - [Console log lines written on a background thread](async-console-log.md)
 

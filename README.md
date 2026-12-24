@@ -6,7 +6,7 @@ This is an independently maintained fork of [ArkServerApi/AsaApi](https://github
 
 ## Releases
 
-Packages are available on the [Releases](https://github.com/bushome/AsaApi/releases) page. See the 3.3 changes to [plugin updates that fail](docs/changes/failed-plugin-updates.md) and the [update check](docs/changes/update-check.md), the 3.2 changes to [hooks and unloading](docs/changes/hook-chain-and-unload.md) and [HTTP requests](docs/changes/http-responses-and-callbacks.md), the [3.1 compatibility notes](docs/changes/asaapi-3.1.md) for ASA 103.5 and the [3.0 change and verification notes](docs/changes/asaapi-3.0.md) for the preceding milestone.
+Packages are available on the [Releases](https://github.com/bushome/AsaApi/releases) page. See the 3.3 changes to [offsets lookups](docs/changes/remembered-lookups.md), the [cache download](docs/changes/cache-mirrors.md), [plugin updates that fail](docs/changes/failed-plugin-updates.md) and the [update check](docs/changes/update-check.md), the 3.2 changes to [hooks and unloading](docs/changes/hook-chain-and-unload.md) and [HTTP requests](docs/changes/http-responses-and-callbacks.md), the [3.1 compatibility notes](docs/changes/asaapi-3.1.md) for ASA 103.5 and the [3.0 change and verification notes](docs/changes/asaapi-3.0.md) for the preceding milestone.
 
 AsaApi 3.3 retains **API compatibility 2.11** so plugins' `MinApiVersion` checks keep their meaning. The startup log shows `ARK:SA Api V2.11`, followed by `Fork build 3.3`. The DLL's product version is 3.3 and file version is 3.3.0.0.
 
@@ -31,12 +31,16 @@ Each change has its own page in [docs/changes](docs/changes/README.md) with the 
 - An HTTP response that is cut off part-way counts as failed instead of succeeding with missing data, and an exception in one plugin's response callback no longer drops the other plugins' responses. [Details](docs/changes/http-responses-and-callbacks.md)
 - A bad value in `PluginInfo.json` is found before the plugin's DLL is loaded, and an interrupted cache download no longer leaves files behind. [Details](docs/changes/resource-ownership.md)
 - A plugin update that fails, for example because of a mistake in the plugin's unload code, no longer saves the world every few seconds, loses the plugin or ends the server; if the new version doesn't load, the old one is put back. [Details](docs/changes/failed-plugin-updates.md)
+- The offsets cache is downloaded from the next address when one doesn't have it or has a broken file, and a server with a good local cache no longer waits a minute or two when no update can be fetched. [Details](docs/changes/cache-mirrors.md)
+- Form fields sent with `CreatePostRequest` are form encoded, and the body of a 201 or 202 reply reaches the plugin. [Details](docs/changes/http-form-fields-and-replies.md)
+- Player helpers no longer crash on a player who is joining, leaving or dead; `RunHiddenCommand` hides the command. [Details](docs/changes/helper-checks.md)
 - No crash at shutdown in the timer's static destructor after a plugin has been reloaded (reproduced by Fonzie584). [Details](docs/changes/shutdown-static-destructors.md)
 
 ### Performance
 
 - The offsets cache is parsed once, in a single pass (verify-and-load about 1.3 s to 0.34 s). [Details](docs/changes/cache-single-parse.md)
 - Each offset and bitfield access is a single hash lookup (about 330 ns to 170 ns). [Details](docs/changes/offset-single-lookup.md)
+- Plugins built with the 3.3 headers look each offset up once and remember it (about 135 ns to 20 ns per access in a stand-alone benchmark), and blueprint paths are built once per class. [Details](docs/changes/remembered-lookups.md)
 - Script struct lookups are cached per type (by Fonzie584). [Details](docs/changes/script-struct-cache.md)
 - HTTP request workers are reused; inactive workers retire after 30 seconds. Set `MaxRequestThreads` under `settings` to bound concurrency (default `0`, no fixed cap). HTTPS verification for plugin requests is controlled by `VerifyHttpsCertificates`. [3.0 details](docs/changes/asaapi-3.0.md)
 - Console log lines are written on a background thread (average per plugin log line 138–304 µs to 7–20 µs). `"AsyncConsoleLog": false` under `settings` restores the old behaviour. [Details](docs/changes/async-console-log.md)
