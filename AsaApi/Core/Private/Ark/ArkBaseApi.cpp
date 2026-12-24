@@ -118,12 +118,16 @@ namespace API
 
 		constexpr std::size_t cache_metadata_version = 1;
 
+		// The address a cache was downloaded from, in a file of its own next to the cache. Plugins read
+		// cached_key.cache too, and some refuse to load when it has a field they don't know.
+		constexpr const char* cache_source_file = "cached_source.txt";
+
 		struct CacheMetadata
 		{
 			std::string executableHash;
 			std::string lastModified;
 			std::string cacheDirectory;
-			std::string source; // address it was downloaded from, empty if an older version stored it
+			std::string source; // address it was downloaded from (cache_source_file), empty if an older version stored it
 		};
 
 		struct LocalCacheState
@@ -219,7 +223,7 @@ namespace API
 						metadataJson.value("executable_hash", std::string{}),
 						metadataJson.value("last_modified", std::string{}),
 						metadataJson.value("cache_directory", std::string{}),
-						metadataJson.value("source", std::string{})
+						{}
 					};
 
 					if (NormalizeSha256(metadata.executableHash)
@@ -247,8 +251,7 @@ namespace API
 				{ "version", cache_metadata_version },
 				{ "executable_hash", metadata.executableHash },
 				{ "last_modified", metadata.lastModified },
-				{ "cache_directory", metadata.cacheDirectory },
-				{ "source", metadata.source }
+				{ "cache_directory", metadata.cacheDirectory }
 			}.dump();
 		}
 
@@ -266,6 +269,7 @@ namespace API
 			if (!state.metadata->cacheDirectory.empty())
 				state.cacheDirectory /= std::filesystem::path(state.metadata->cacheDirectory);
 
+			state.metadata->source = Trim(Cache::readFromFile(state.cacheDirectory / cache_source_file));
 			state.offsetsFile = state.cacheDirectory / "cached_offsets.cache";
 			state.bitfieldsFile = state.cacheDirectory / "cached_bitfields.cache";
 			// Verifying a cache file means parsing all of it, so keep the result for loading.
@@ -533,6 +537,9 @@ namespace API
 							RemoveDirectoryNoThrow(extractedCacheDirectory);
 							return false;
 						}
+
+						// Without it the cache still works; it is then treated like one an older version stored
+						Cache::saveToFile(extractedCacheDirectory / cache_source_file, url);
 
 						const CacheMetadata newMetadata{
 							fileHash,
