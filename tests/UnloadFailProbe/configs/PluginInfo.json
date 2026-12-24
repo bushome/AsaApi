@@ -1,0 +1,7 @@
+{
+  "FullName": "UnloadFailProbe",
+  "Description": "ASA test server probe that fails to load or unload on request",
+  "Version": 1.0,
+  "MinApiVersion": 2.11,
+  "Dependencies": []
+}

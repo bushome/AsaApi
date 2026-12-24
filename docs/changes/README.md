@@ -21,6 +21,7 @@ New changes get a page here when they are added.
 - [Hooks stay in place when another is removed, and a running plugin is not freed](hook-chain-and-unload.md) (3.2)
 - [Cut-off HTTP responses count as failed; one plugin's callback can't lose another's response](http-responses-and-callbacks.md) (3.2)
 - [Resources released on every path; a bad `PluginInfo.json` value can't leave a plugin running unnoticed](resource-ownership.md)
+- [A plugin update that fails no longer repeats, loses the plugin or ends the server](failed-plugin-updates.md)
 
 ## Performance
 

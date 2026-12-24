@@ -17,6 +17,7 @@
 #include "Requests.h"
 #include "../ApiConfig.h"
 #include "../CrashDiagnostics.h"
+#include "../ScopedHandle.h"
 
 namespace
 {
@@ -266,9 +267,15 @@ namespace API
 			throw std::runtime_error("Plugin " + plugin_name + " is not loaded");
 		}
 
-		if ((*iter)->prevent_unloading)
+		const std::shared_ptr<Plugin> plugin = *iter;
+		if (plugin->prevent_unloading)
 		{
 			throw std::runtime_error("unloading is disabled (PreventUnloading=true)");
+		}
+
+		if (plugin->unload_failed)
+		{
+			throw std::runtime_error("Plugin " + plugin_name + " failed to unload before, restart the server");
 		}
 
 		const std::string dir_path = Tools::GetCurrentDir() + "/" + game_api->GetApiName() + "/Plugins/" + plugin_name;
@@ -280,7 +287,7 @@ namespace API
 		}
 
 		// Checked before Plugin_Unload, so a refused plugin keeps working
-		if (IsRunningOnThisThread((*iter)->h_module))
+		if (IsRunningOnThisThread(plugin->h_module))
 		{
 			throw std::runtime_error("Plugin " + plugin_name + " is handling the call that asked for the unload (one of its "
 				"hooks is still running), so it can't be unloaded this way. Use the other of RCON or the in-game console, "
@@ -290,20 +297,45 @@ namespace API
 		// Calls Plugin_Unload (if found) just before unloading DLL to let DLL gracefully clean up
 		// Note: DllMain callbacks during FreeLibrary is load-locked so we cannot do things like WaitForMultipleObjects on threads
 		using pfnPluginUnload = void(__fastcall*)();
-		const auto pfn_unload = reinterpret_cast<pfnPluginUnload>(reinterpret_cast<void*>(GetProcAddress((*iter)->h_module, "Plugin_Unload")));
+		const auto pfn_unload = reinterpret_cast<pfnPluginUnload>(reinterpret_cast<void*>(GetProcAddress(plugin->h_module, "Plugin_Unload")));
 		if (pfn_unload != nullptr)
 		{
-			const CrashDiagnostics::Activity activity("plugin unload", (*iter)->h_module, plugin_name);
-			pfn_unload();
+			std::string unload_error;
+
+			try
+			{
+				const CrashDiagnostics::Activity activity("plugin unload", plugin->h_module, plugin_name);
+				pfn_unload();
+			}
+			catch (const std::exception& error)
+			{
+				unload_error = error.what();
+				if (unload_error.empty())
+					unload_error = "unknown exception";
+			}
+			catch (...)
+			{
+				unload_error = "unknown exception";
+			}
+
+			// Its threads may still run, so the DLL stays loaded. Its hooks, commands and timers are removed, because
+			// they would run on a plugin that is partly cleaned up.
+			if (!unload_error.empty())
+			{
+				plugin->unload_failed = true;
+				CleanupModuleArtifacts(plugin->h_module, full_dll_path);
+				throw std::runtime_error("Plugin " + plugin_name + " failed in Plugin_Unload - " + unload_error);
+			}
 		}
 
-		CleanupModuleArtifacts((*iter)->h_module, full_dll_path);
+		CleanupModuleArtifacts(plugin->h_module, full_dll_path);
 
 		if (WaitForAsyncTimers(plugin_name, full_dll_path))
 		{
 			EssentialPlugins::LibraryLoadGuard library_guard;
-			if (!FreeLibrary((*iter)->h_module))
+			if (!FreeLibrary(plugin->h_module))
 			{
+				plugin->unload_failed = true;
 				throw std::runtime_error(
 					"Failed to unload plugin - " + plugin_name + "\nError code: " + std::to_string(GetLastError()));
 			}
@@ -311,7 +343,7 @@ namespace API
 
 		ReleaseDllDirectory(plugin_name);
 
-		loaded_plugins_.erase(remove(loaded_plugins_.begin(), loaded_plugins_.end(), *iter), loaded_plugins_.end());
+		loaded_plugins_.erase(remove(loaded_plugins_.begin(), loaded_plugins_.end(), plugin), loaded_plugins_.end());
 		prevent_unload_warned_plugins_.erase(plugin_name);
 	}
 
@@ -460,7 +492,15 @@ namespace API
 
 		pluginManager.next_reload_check_ = now + pluginManager.reload_sleep_seconds_;
 
-		pluginManager.DetectPluginChanges();
+		// Called from a game function, where nothing may escape
+		try
+		{
+			pluginManager.DetectPluginChanges();
+		}
+		catch (const std::exception& error)
+		{
+			Log::GetLog()->warn("({}) {}", __FUNCTION__, error.what());
+		}
 	}
 
 	void PluginManager::DetectPluginChanges()
@@ -483,12 +523,15 @@ namespace API
 
 			const std::string plugin_folder = path.generic_string() + "/";
 
-			const std::string plugin_file_path = plugin_folder + filename + ".dll";
 			const std::string new_plugin_file_path = plugin_folder + filename + ".dll.ArkApi";
 
 			const auto plugin_iter = FindPlugin(filename);
 			if (fs::exists(new_plugin_file_path) && plugin_iter != loaded_plugins_.end())
 			{
+				// Its cleanup can't be run again. The update is applied at the next server start.
+				if ((*plugin_iter)->unload_failed)
+					continue;
+
 				// Reads the loaded plugin's flag, not the pending .dll.ArkApi update
 				if ((*plugin_iter)->prevent_unloading)
 				{
@@ -515,6 +558,22 @@ namespace API
 					continue;
 				}
 
+				// The same here
+				std::error_code ec;
+				ReloadFileState file;
+				file.size = fs::file_size(new_plugin_file_path, ec);
+				if (!ec)
+					file.write_time = fs::last_write_time(new_plugin_file_path, ec);
+				if (ec || !reload_retry_.IsDue(filename, file, time(nullptr)))
+					continue;
+
+				// Still being copied or uploaded: unloading now would leave nothing to load
+				if (!OwnHandle(CreateFileW(fs::path(new_plugin_file_path).c_str(), GENERIC_READ, 0, nullptr,
+					OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr)))
+				{
+					continue;
+				}
+
 #ifndef ATLAS_GAME // not on ATLAS
 				// Save the world in case the unload/load procedure causes crash
 				if (save_world)
@@ -526,26 +585,96 @@ namespace API
 					save_world = false; // do not save again if multiple plugins are reloaded in this loop
 				}
 #endif
-				try
-				{
-					UnloadPlugin(filename);
-					if (retained_plugins_.contains(filename))
-						continue; // Leave the update staged for the next startup.
-
-					copy_file(new_plugin_file_path, plugin_file_path, fs::copy_options::overwrite_existing);
-					fs::remove(new_plugin_file_path);
-
-					LoadPlugin(filename);
-
-					Log::GetLog()->info("Reloaded plugin - {}", filename);
-				}
-				catch (const std::exception& error)
-				{
-					Log::GetLog()->warn("({}) {}", __FUNCTION__, error.what());
-					continue;
-				}
+				ReloadPlugin(filename, file);
 			}
 		}
 	}
 
+	void PluginManager::ReloadPlugin(const std::string& plugin_name, const ReloadFileState& file)
+	{
+		namespace fs = std::filesystem;
+
+		const std::string plugin_file_path = Tools::GetCurrentDir() + "/" + game_api->GetApiName() + "/Plugins/" + plugin_name + "/" + plugin_name + ".dll";
+		const std::string new_plugin_file_path = plugin_file_path + ".ArkApi";
+		const std::string backup_file_path = plugin_file_path + ".ArkApi.bak";
+
+		const auto try_later = [&]
+		{
+			const int delay = reload_retry_.Failed(plugin_name, file, time(nullptr));
+			Log::GetLog()->warn("The update of plugin {} is tried again in {} min", plugin_name, delay / 60);
+		};
+
+		// Kept until the new version runs
+		std::error_code ec;
+		if (!fs::copy_file(plugin_file_path, backup_file_path, fs::copy_options::overwrite_existing, ec))
+		{
+			Log::GetLog()->warn("Plugin {} is not reloaded, its current DLL can't be backed up ({})", plugin_name, ec.message());
+			try_later();
+			return;
+		}
+
+		try
+		{
+			UnloadPlugin(plugin_name);
+		}
+		catch (const std::exception& error)
+		{
+			Log::GetLog()->warn("({}) {}", __FUNCTION__, error.what());
+			fs::remove(backup_file_path, ec);
+
+			const auto plugin = FindPlugin(plugin_name);
+			if (plugin != loaded_plugins_.end() && (*plugin)->unload_failed)
+				Log::GetLog()->warn("The update of plugin {} is applied at the next server start", plugin_name);
+			else
+				try_later();
+			return;
+		}
+
+		if (retained_plugins_.contains(plugin_name))
+		{
+			fs::remove(backup_file_path, ec);
+			return; // Leave the update staged for the next startup.
+		}
+
+		if (!fs::copy_file(new_plugin_file_path, plugin_file_path, fs::copy_options::overwrite_existing, ec))
+		{
+			Log::GetLog()->error("Failed to replace plugin {} ({}), loading the old version", plugin_name, ec.message());
+			try_later();
+		}
+		else
+		{
+			fs::remove(new_plugin_file_path, ec);
+
+			try
+			{
+				LoadPlugin(plugin_name);
+				Log::GetLog()->info("Reloaded plugin - {}", plugin_name);
+				fs::remove(backup_file_path, ec);
+				return;
+			}
+			catch (const std::exception& error)
+			{
+				Log::GetLog()->error("Failed to reload plugin {} - {}", plugin_name, error.what());
+			}
+		}
+
+		// Also after a failed copy, which may have left half a file
+		if (!fs::copy_file(backup_file_path, plugin_file_path, fs::copy_options::overwrite_existing, ec))
+		{
+			Log::GetLog()->error("Could not restore the old version of plugin {} ({}), it is in {}", plugin_name, ec.message(),
+				backup_file_path);
+			return;
+		}
+		fs::remove(backup_file_path, ec);
+
+		try
+		{
+			LoadPlugin(plugin_name);
+			Log::GetLog()->warn("Plugin {} runs its old version", plugin_name);
+		}
+		catch (const std::exception& error)
+		{
+			Log::GetLog()->error("Failed to load plugin {} - {}", plugin_name, error.what());
+		}
+	}
 } // namespace API

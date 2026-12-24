@@ -114,6 +114,7 @@
     <ClInclude Include="Core\Private\UpdateCheckLogic.h" />
     <ClInclude Include="Core\Private\PluginManager\EssentialPlugins.h" />
     <ClInclude Include="Core\Private\PluginManager\PluginManager.h" />
+    <ClInclude Include="Core\Private\PluginManager\ReloadRetry.h" />
     <ClInclude Include="Core\Public\API\ARK\Actor.h" />
     <ClInclude Include="Core\Public\API\ARK\Ark.h" />
     <ClInclude Include="Core\Public\API\ARK\Buff.h" />

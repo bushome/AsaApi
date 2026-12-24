@@ -12,6 +12,8 @@
 
 #include "json.hpp"
 
+#include "ReloadRetry.h"
+
 namespace API
 {
 	struct Plugin
@@ -38,6 +40,7 @@ namespace API
 		float min_api_version;
 		std::vector<std::string> dependencies;
 		bool prevent_unloading;
+		bool unload_failed{false}; // Its cleanup has run but didn't finish, so it can't be run again
 	};
 
 	class PluginManager
@@ -98,7 +101,7 @@ namespace API
 		void CheckPluginsDependencies();
 
 		void DetectPluginChanges();
-
+		void ReloadPlugin(const std::string& plugin_name, const ReloadFileState& file);
 
 		std::vector<std::shared_ptr<Plugin>> loaded_plugins_;
 
@@ -108,6 +111,7 @@ namespace API
 		bool save_world_before_reload_{true};
 		time_t next_reload_check_{5};
 		std::set<std::string> prevent_unload_warned_plugins_;
+		ReloadRetry reload_retry_;
 		// Unloaded, but their DLL was left in memory because an async timer callback hadn't finished
 		std::set<std::string> retained_plugins_;
 
