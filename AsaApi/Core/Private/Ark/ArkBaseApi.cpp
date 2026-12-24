@@ -3,6 +3,7 @@
 #include "..\PluginManager\PluginManager.h"
 #include "..\Private\Offsets.h"
 #include "..\Private\Cache.h"
+#include "..\CacheMirrors.h"
 #include "..\Hooks.h"
 #include "..\Commands.h"
 #include "..\UpdateCheck.h"
@@ -116,13 +117,13 @@ namespace API
 		using UniqueArchiveEntry = std::unique_ptr<void, ArchiveEntryCloser>;
 
 		constexpr std::size_t cache_metadata_version = 1;
-		constexpr std::size_t usable_cache_retry_attempts = 3;
 
 		struct CacheMetadata
 		{
 			std::string executableHash;
 			std::string lastModified;
 			std::string cacheDirectory;
+			std::string source; // address it was downloaded from, empty if an older version stored it
 		};
 
 		struct LocalCacheState
@@ -217,7 +218,8 @@ namespace API
 					CacheMetadata metadata{
 						metadataJson.value("executable_hash", std::string{}),
 						metadataJson.value("last_modified", std::string{}),
-						metadataJson.value("cache_directory", std::string{})
+						metadataJson.value("cache_directory", std::string{}),
+						metadataJson.value("source", std::string{})
 					};
 
 					if (NormalizeSha256(metadata.executableHash)
@@ -234,7 +236,7 @@ namespace API
 
 			std::string legacyHash = content;
 			if (NormalizeSha256(legacyHash))
-				return CacheMetadata{ std::move(legacyHash), {}, {} };
+				return CacheMetadata{ std::move(legacyHash), {}, {}, {} };
 
 			return std::nullopt;
 		}
@@ -245,7 +247,8 @@ namespace API
 				{ "version", cache_metadata_version },
 				{ "executable_hash", metadata.executableHash },
 				{ "last_modified", metadata.lastModified },
-				{ "cache_directory", metadata.cacheDirectory }
+				{ "cache_directory", metadata.cacheDirectory },
+				{ "source", metadata.source }
 			}.dump();
 		}
 
@@ -500,142 +503,113 @@ namespace API
 				{
 					const std::string archiveName = fileHash + ".zip";
 					const fs::path localFile = cacheRoot / archiveName;
-					std::size_t failuresWithUsableCache = 0;
-					LocalCacheState localCache;
-					bool localCacheInspected = false;
+					bool cacheAcquired = false;
 
-					for (;;)
+					// One mirror. True if it had a complete cache, which is then selected
+					const auto download = [&](const std::string& url, const std::string& remoteTimestamp)
 					{
-						if (!localCacheInspected || !localCache.usable)
+						fs::path extractedCacheDirectory;
+						std::string downloadedTimestamp;
+						bool downloaded = false;
+						try
 						{
-							Log::GetLog()->info("Checking for a verified local cache for {}", archiveName);
-							localCache = InspectLocalCache(cacheRoot, keyCacheFile, fileHash);
-							localCacheInspected = true;
-							CleanupOldCacheGenerations(cacheRoot, localCache.cacheDirectory);
-
-							if (localCache.usable)
-								Log::GetLog()->info("A verified local cache matches the current executable");
-							else
-								Log::GetLog()->info("No verified local cache matches the current executable");
+							downloaded = ArkBaseApi::DownloadCacheFiles(url + archiveName, localFile, extractedCacheDirectory, downloadedTimestamp);
+							if (!downloaded)
+								Log::GetLog()->warn("{} has no usable cache archive for this executable", url);
 						}
-
-						std::string remoteTimestamp;
-						bool remoteTimestampAvailable = false;
-						bool shouldDownload = !localCache.usable;
-						int firstDownloadUrlIndex = 0;
-						if (localCache.usable)
+						catch (const Poco::Exception& error)
 						{
-							Log::GetLog()->info(
-								"Checking {} for an updated cache archive (attempt {}/{})",
-								archiveName,
-								failuresWithUsableCache + 1,
-								usable_cache_retry_attempts);
-							for (int i = 0; i < cacheDownloadUrls.size(); i++)
-							{
-								firstDownloadUrlIndex = i;
-								try
-								{
-									remoteTimestampAvailable = Requests::GetFileLastModified(cacheDownloadUrls[i] + archiveName, remoteTimestamp);
-									break;
-								}
-								catch (const Poco::Exception& error)
-								{
-									Log::GetLog()->warn("Cache connection to {} failed: {}{}", cacheDownloadUrls[i], error.displayText(), i == (cacheDownloadUrls.size() - 1) ? "" : ". Retrying with another URL...");
-								}
-							}
-							if (remoteTimestampAvailable
-								&& localCache.metadata->lastModified == remoteTimestamp)
-							{
-								Log::GetLog()->info("The verified local cache is current");
-								selectedCache = std::move(localCache);
-								break;
-							}
-
-							if (!remoteTimestampAvailable)
-								Log::GetLog()->warn("Unable to check {} for updates", archiveName);
-							shouldDownload = remoteTimestampAvailable;
+							Log::GetLog()->warn("Cache download from {} failed: {}", url, error.displayText());
 						}
-
-						bool cacheAcquired = false;
-						if (shouldDownload)
-						{
-							Log::GetLog()->info("Downloading cache archive {}", archiveName);
-							for (int i = firstDownloadUrlIndex; i < cacheDownloadUrls.size(); i++)
-							{
-								fs::path extractedCacheDirectory;
-								std::string downloadedTimestamp;
-								try
-								{
-									if (!ArkBaseApi::DownloadCacheFiles(cacheDownloadUrls[i] + archiveName, localFile, extractedCacheDirectory, downloadedTimestamp))
-										break;
-								}
-								catch (const Poco::Exception& error)
-								{
-									Log::GetLog()->warn("Cache download from {} failed: {}{}", cacheDownloadUrls[i], error.displayText(), i == (cacheDownloadUrls.size() - 1) ? "" : ". Retrying with another URL...");
-									remoteTimestampAvailable = false;
-									continue;
-								}
-
-								std::error_code relativePathError;
-								const fs::path relativeCacheDirectory = fs::relative(
-									extractedCacheDirectory, cacheRoot, relativePathError);
-								const std::string relativeCacheDirectoryString = relativeCacheDirectory.generic_string();
-								const CacheMetadata newMetadata{
-									fileHash,
-									!downloadedTimestamp.empty()
-										? downloadedTimestamp
-										: (remoteTimestampAvailable ? remoteTimestamp : std::string{}),
-									relativeCacheDirectoryString
-								};
-
-								if (!relativePathError && IsSafeGenerationDirectory(relativeCacheDirectoryString))
-								{
-									selectedCache.metadata = newMetadata;
-									selectedCache.cacheDirectory = extractedCacheDirectory;
-									selectedCache.offsetsFile = extractedCacheDirectory / "cached_offsets.cache";
-									selectedCache.bitfieldsFile = extractedCacheDirectory / "cached_bitfields.cache";
-									selectedCache.filesValid = true;
-									selectedCache.usable = true;
-									pendingCacheMetadata = newMetadata;
-									pendingKeyCacheFile = keyCacheFile;
-									pendingCacheDirectory = extractedCacheDirectory;
-									cacheAcquired = true;
-								}
-
-								if (!cacheAcquired)
-									RemoveDirectoryNoThrow(extractedCacheDirectory);
-								break;
-							}
-						}
-
 						RemoveFileNoThrow(localFile);
-						if (cacheAcquired)
-							break;
+						if (!downloaded)
+							return false;
+
+						std::error_code relativePathError;
+						const std::string relativeCacheDirectory =
+							fs::relative(extractedCacheDirectory, cacheRoot, relativePathError).generic_string();
+						if (relativePathError || !IsSafeGenerationDirectory(relativeCacheDirectory))
+						{
+							RemoveDirectoryNoThrow(extractedCacheDirectory);
+							return false;
+						}
+
+						const CacheMetadata newMetadata{
+							fileHash,
+							!downloadedTimestamp.empty() ? downloadedTimestamp : remoteTimestamp,
+							relativeCacheDirectory,
+							url
+						};
+						selectedCache.metadata = newMetadata;
+						selectedCache.cacheDirectory = extractedCacheDirectory;
+						selectedCache.offsetsFile = extractedCacheDirectory / "cached_offsets.cache";
+						selectedCache.bitfieldsFile = extractedCacheDirectory / "cached_bitfields.cache";
+						selectedCache.filesValid = true;
+						selectedCache.usable = true;
+						pendingCacheMetadata = newMetadata;
+						pendingKeyCacheFile = keyCacheFile;
+						pendingCacheDirectory = extractedCacheDirectory;
+						return true;
+					};
+
+					while (!cacheAcquired)
+					{
+						Log::GetLog()->info("Checking for a verified local cache for {}", archiveName);
+						LocalCacheState localCache = InspectLocalCache(cacheRoot, keyCacheFile, fileHash);
+						CleanupOldCacheGenerations(cacheRoot, localCache.cacheDirectory);
 
 						if (localCache.usable)
 						{
-							++failuresWithUsableCache;
-							if (failuresWithUsableCache >= usable_cache_retry_attempts)
+							Log::GetLog()->info("A verified local cache matches the current executable. Checking for an updated one");
+							const auto check = CacheMirrors::CheckLocalCache(cacheDownloadUrls, localCache.metadata->source,
+								localCache.metadata->lastModified, [&](const std::string& url, std::string& lastModified)
+								{
+									try
+									{
+										if (Requests::GetFileLastModified(url + archiveName, lastModified))
+											return true;
+										Log::GetLog()->warn("{} has no cache archive for this executable", url);
+									}
+									catch (const Poco::Exception& error)
+									{
+										Log::GetLog()->warn("Cache connection to {} failed: {}", url, error.displayText());
+									}
+									return false;
+								});
+
+							if (check.status == CacheMirrors::LocalCacheStatus::Newer)
 							{
-								Log::GetLog()->warn(
-									"Cache refresh failed after {} attempts. Continuing with the verified local cache.",
-									failuresWithUsableCache);
-								selectedCache = std::move(localCache);
-								break;
+								Log::GetLog()->info("Downloading cache archive {} from {}", archiveName, cacheDownloadUrls[check.index]);
+								cacheAcquired = download(cacheDownloadUrls[check.index], check.last_modified);
 							}
-						}
-						else
-						{
-							failuresWithUsableCache = 0;
-							localCacheInspected = false;
+
+							// The local cache fits this executable, so a failed update is no reason to hold up the start
+							if (!cacheAcquired)
+							{
+								if (check.status == CacheMirrors::LocalCacheStatus::Current)
+									Log::GetLog()->info("The verified local cache is current");
+								else
+									Log::GetLog()->warn("No update could be fetched. Continuing with the verified local cache.");
+								selectedCache = std::move(localCache);
+							}
+							break;
 						}
 
-						const DWORD retryDelay = retryDelaySeconds(randomGenerator);
-						Log::GetLog()->warn(
-							"Cache archive {} is unavailable or invalid. Retrying in {} seconds.",
-							archiveName,
-							retryDelay);
-						Sleep(retryDelay * 1000);
+						Log::GetLog()->info("No verified local cache matches the current executable");
+						for (const std::string& url : cacheDownloadUrls)
+						{
+							Log::GetLog()->info("Downloading cache archive {} from {}", archiveName, url);
+							cacheAcquired = download(url, {});
+							if (cacheAcquired)
+								break;
+						}
+
+						if (!cacheAcquired)
+						{
+							const DWORD retryDelay = retryDelaySeconds(randomGenerator);
+							Log::GetLog()->warn("No address has a usable cache archive {}. Retrying in {} seconds.", archiveName, retryDelay);
+							Sleep(retryDelay * 1000);
+						}
 					}
 				}
 				else
@@ -1062,9 +1036,11 @@ namespace API
 				// inside the try: std::stoi throws on a non-numeric or out-of-range id
 				const int new_server_id = std::stoi(parsed[1].ToString());
 
-				const auto& actors = AsaApi::GetApiUtils().GetWorld()->PersistentLevelField().Get()->ActorsField();
-				for (auto actor : actors)
+				UWorld* world = AsaApi::GetApiUtils().GetWorld();
+				ULevel* level = world != nullptr ? world->PersistentLevelField().Get() : nullptr;
+				for (int i = 0; level != nullptr && i < level->ActorsField().Num(); ++i)
 				{
+					auto* actor = level->ActorsField()[i];
 					FString bp = AsaApi::GetApiUtils().GetBlueprint(actor);
 					if (bp.Equals("Blueprint'/Script/ShooterGame.PrimalPersistentWorldData'"))
 					{
