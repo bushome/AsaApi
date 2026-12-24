@@ -51,7 +51,6 @@
 #include "Poco/Net/HTTPRequest.h"
 #include "Poco/Net/HTTPResponse.h"
 #include <Poco/Path.h>
-#include <Poco/UTF8String.h>
 #include <Poco/NullStream.h>
 #include <Poco/Net/NetException.h>
 #include "Poco/Net/Context.h"
@@ -295,6 +294,57 @@ namespace API
 			return callback3Args;
 		}
 
+		bool IsHexDigit(char c)
+		{
+			return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+		}
+
+		// already form encoded
+		bool IsFormEncoded(const std::string& value)
+		{
+			constexpr std::string_view needs_encoding = "\"#<>\\^`{|}";
+
+			bool encoded = false;
+			for (size_t i = 0; i < value.size(); ++i)
+			{
+				const char c = value[i];
+				if (c == '%')
+				{
+					if (i + 2 >= value.size() || !IsHexDigit(value[i + 1]) || !IsHexDigit(value[i + 2]))
+					{
+						return false;
+					}
+
+					encoded = true;
+					i += 2;
+				}
+				else if (c == '+')
+				{
+					encoded = true;
+				}
+				else if (static_cast<unsigned char>(c) <= 0x20 || static_cast<unsigned char>(c) >= 0x7F
+					|| needs_encoding.find(c) != std::string_view::npos)
+				{
+					return false;
+				}
+			}
+
+			return encoded;
+		}
+
+		void AppendFormValue(const std::string& value, std::string& body)
+		{
+			// values may already be encoded
+			if (IsFormEncoded(value))
+			{
+				body += value;
+			}
+			else
+			{
+				Poco::URI::encode(value, "!#$&'()*+,/:;=?@[]", body);
+			}
+		}
+
 		using CallbackVariant = std::variant<std::function<void(bool, std::string)>, std::function<void(bool, std::string, std::unordered_map<std::string, std::string>)>>;
 	}  // namespace
 
@@ -472,7 +522,9 @@ namespace API
 		std::string response_body = "";
 		std::istream& rs = session.receiveResponse(response);
 
-		if (response.getStatus() == Poco::Net::HTTPResponse::HTTP_OK)
+		const int status = static_cast<int>(response.getStatus());
+		const bool has_body = status >= 200 && status < 300 && status != Poco::Net::HTTPResponse::HTTP_NO_CONTENT;
+		if (has_body)
 		{
 			std::ostringstream oss;
 			Poco::StreamCopier::copyStream(rs, oss);
@@ -489,8 +541,11 @@ namespace API
 		{
 			Poco::NullOutputStream null;
 			Poco::StreamCopier::copyStream(rs, null);
-			response_body = std::to_string(response.getStatus()) + " " + response.getReason();
 		}
+
+		// A status with nothing to say, or a failure, is given as "<code> <reason>". A 200 stays exactly what was sent.
+		if (!has_body || (response_body.empty() && status != Poco::Net::HTTPResponse::HTTP_OK))
+			response_body = std::to_string(status) + " " + response.getReason();
 
 		return response_body;
 	}
@@ -732,11 +787,11 @@ namespace API
 						const std::string& id = post_ids[i];
 						const std::string& data = post_data[i];
 
-						body += fmt::format("{}={}&", Poco::UTF8::escape(id), Poco::UTF8::escape(data));
-					}
-
-					if (!body.empty()) {
-						body.pop_back(); // Remove last '&'
+						if (!body.empty())
+							body += '&';
+						AppendFormValue(id, body);
+						body += '=';
+						AppendFormValue(data, body);
 					}
 
 					request.setContentType("application/x-www-form-urlencoded");
