@@ -30,6 +30,8 @@
       "Enable": false,
       "Plugins": []
     },
-    "PluginFailureWebhook": ""
+    "PluginFailureWebhook": "",
+    "UpdateCheck": false,
+    "UpdateWebhook": ""
   }
 }

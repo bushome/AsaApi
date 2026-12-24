@@ -44,6 +44,10 @@ Each change has its own page in [docs/changes](docs/changes/README.md) with the 
 
 - A best-effort exception context log identifies the active registered command/callback and plugin detour frames when available. It does not replace the engine's crash handling or attempt to recover access violations. [3.0 details](docs/changes/asaapi-3.0.md)
 
+### Updates
+
+- Optional: the API tells you when a newer release is out, in its log and, if you like, in Discord. It never downloads or replaces anything. Off by default; `"UpdateCheck": true` under `settings` turns it on. [Details](docs/changes/update-check.md)
+
 ### Game compatibility and headers
 
 - Wrappers use the native signatures and field layouts introduced by ASA 101.9; test caches met every lookup the headers require on 101.9, 101.22 and 101.26. [Details](docs/changes/asa-101-compat.md)

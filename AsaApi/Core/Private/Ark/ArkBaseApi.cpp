@@ -5,6 +5,7 @@
 #include "..\Private\Cache.h"
 #include "..\Hooks.h"
 #include "..\Commands.h"
+#include "..\UpdateCheck.h"
 #include "Tools.h"
 #include <Logger/Logger.h>
 #include "HooksImpl.h"
@@ -384,7 +385,8 @@ namespace API
 
 	constexpr float api_version = 2.11f;
 	// Fork release label. api_version stays at upstream's number so plugins' MinApiVersion checks keep their meaning.
-	constexpr const char* fork_build = "3.2";
+	constexpr const char* fork_build = "3.3";
+	constexpr const char* repository = "bushome/AsaApi";
 
 	ArkBaseApi::ArkBaseApi()
 		: commands_(std::make_unique<AsaApi::Commands>()),
@@ -400,7 +402,7 @@ namespace API
 
 		Log::GetLog()->info("-----------------------------------------------");
 		Log::GetLog()->info("ARK:SA Api V{:.2f}", GetVersion());
-		Log::GetLog()->info("Fork build {} - https://github.com/bushome/AsaApi", fork_build);
+		Log::GetLog()->info("Fork build {} - https://github.com/{}", fork_build, repository);
 		Log::GetLog()->info("Brought to you by ArkServerApi");
 		Log::GetLog()->info("https://github.com/orgs/ArkServerApi");
 		Log::GetLog()->info("Website: https://ark-server-api.com");
@@ -960,6 +962,9 @@ namespace API
 		GetCommands()->AddRconCommand("plugins.load", &LoadPluginRcon);
 		GetCommands()->AddRconCommand("plugins.unload", &UnloadPluginRcon);
 		GetCommands()->AddRconCommand("map.setserverid", &SetServerID);
+
+		// Here because this runs once, right after the plugins have loaded
+		UpdateCheck::Start(fork_build, repository);
 	}
 
 	FString ArkBaseApi::LoadPlugin(FString* cmd)

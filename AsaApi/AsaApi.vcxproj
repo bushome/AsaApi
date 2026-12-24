@@ -90,6 +90,7 @@
     <ClCompile Include="Core\Private\Tools\Timer.cpp" />
     <ClCompile Include="Core\Private\Tools\Tools.cpp" />
     <ClCompile Include="Core\Private\UE\UE.cpp" />
+    <ClCompile Include="Core\Private\UpdateCheck.cpp" />
     <ClCompile Include="Core\Public\API\UE\Containers\GenericPlatformString.cpp" />
     <ClCompile Include="Core\Public\API\UE\Containers\String.cpp" />
     <ClCompile Include="Core\Public\API\UE\Misc\CString.cpp" />
@@ -109,6 +110,8 @@
     <ClInclude Include="Core\Private\ScopedHandle.h" />
     <ClInclude Include="Core\Private\IBaseApi.h" />
     <ClInclude Include="Core\Private\Offsets.h" />
+    <ClInclude Include="Core\Private\UpdateCheck.h" />
+    <ClInclude Include="Core\Private\UpdateCheckLogic.h" />
     <ClInclude Include="Core\Private\PluginManager\EssentialPlugins.h" />
     <ClInclude Include="Core\Private\PluginManager\PluginManager.h" />
     <ClInclude Include="Core\Public\API\ARK\Actor.h" />

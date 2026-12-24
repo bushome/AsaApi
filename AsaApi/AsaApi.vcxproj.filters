@@ -114,6 +114,9 @@
     <ClCompile Include="Core\Private\Offsets.cpp">
       <Filter>Source Files\Core\Private</Filter>
     </ClCompile>
+    <ClCompile Include="Core\Private\UpdateCheck.cpp">
+      <Filter>Source Files\Core\Private</Filter>
+    </ClCompile>
     <ClCompile Include="Core\Private\Base.cpp">
       <Filter>Source Files\Core\Private</Filter>
     </ClCompile>
@@ -186,6 +189,12 @@
       <Filter>Source Files\Core\Public\API</Filter>
     </ClInclude>
     <ClInclude Include="Core\Private\Offsets.h">
+      <Filter>Source Files\Core\Private</Filter>
+    </ClInclude>
+    <ClInclude Include="Core\Private\UpdateCheck.h">
+      <Filter>Source Files\Core\Private</Filter>
+    </ClInclude>
+    <ClInclude Include="Core\Private\UpdateCheckLogic.h">
       <Filter>Source Files\Core\Private</Filter>
     </ClInclude>
     <ClInclude Include="Core\Private\ApiConfig.h">

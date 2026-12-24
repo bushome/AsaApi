@@ -29,6 +29,10 @@ New changes get a page here when they are added.
 - [Script struct lookups cached per type](script-struct-cache.md)
 - [Console log lines written on a background thread](async-console-log.md)
 
+## Updates
+
+- [A notice when a newer release is out](update-check.md)
+
 ## Game compatibility and headers
 
 - [ASA 101.9 native signatures and field layouts](asa-101-compat.md)
