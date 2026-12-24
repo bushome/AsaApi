@@ -6,10 +6,22 @@
 #include <../Private/Ark/Globals.h>
 #include "MessagingManager.h"
 #include "API/Helpers/Helpers.h"
+#include "API/Helpers/SharedCache.h"
 
 namespace AsaApi
 {
 	enum class ServerStatus { Loading, Ready };
+
+	// Blueprint paths GetClassBlueprint has built. A class can be unloaded and another one take its address, so an
+	// entry only counts while both names it was built from still match.
+	struct BlueprintPathEntry
+	{
+		FName Name;
+		FName PackageName;
+		std::wstring Path;
+	};
+
+	inline API::SharedCache<UClass*, BlueprintPathEntry> BlueprintPathCache;
 
 	struct MapCoords
 	{
@@ -158,15 +170,22 @@ namespace AsaApi
 		FORCEINLINE AShooterPlayerController* FindPlayerFromPlatformName(const FString& steam_name) const
 		{
 			AShooterPlayerController* result = nullptr;
-			const auto& player_controllers = GetWorld()->PlayerControllerListField();
+			UWorld* world = GetWorld();
+			if (world == nullptr)
+				return result;
+
+			const auto& player_controllers = world->PlayerControllerListField();
 			for (TWeakObjectPtr<APlayerController> player_controller : player_controllers)
 			{
-				const FString current_name = player_controller->PlayerStateField()->PlayerNamePrivateField();
-				if (current_name == steam_name)
-				{
-					auto* shooter_pc = static_cast<AShooterPlayerController*>(player_controller.Get());
+				// Neither is there for a moment while a player joins or leaves
+				APlayerController* pc = player_controller.Get();
+				APlayerState* player_state = pc != nullptr ? pc->PlayerStateField().Get() : nullptr;
+				if (player_state == nullptr)
+					continue;
 
-					result = shooter_pc;
+				if (player_state->PlayerNamePrivateField() == steam_name)
+				{
+					result = static_cast<AShooterPlayerController*>(pc);
 					break;
 				}
 			}
@@ -201,7 +220,11 @@ namespace AsaApi
 			bool full_match) const
 		{
 			TArray<AShooterPlayerController*> found_players;
-			const auto& player_controllers = GetWorld()->PlayerControllerListField();
+			UWorld* world = GetWorld();
+			if (world == nullptr)
+				return found_players;
+
+			const auto& player_controllers = world->PlayerControllerListField();
 			for (TWeakObjectPtr<APlayerController> player_controller : player_controllers)
 			{
 				auto* shooter_player = static_cast<AShooterPlayerController*>(player_controller.Get());
@@ -272,7 +295,8 @@ namespace AsaApi
 		FORCEINLINE bool SpawnDrop(const wchar_t* blueprint, FVector pos, int amount, float item_quality = 0.0f,
 			bool force_blueprint = false, float life_span = 0.0f) const
 		{
-			APlayerController* player = GetWorld()->GetFirstPlayerController();
+			UWorld* world = GetWorld();
+			APlayerController* player = world != nullptr ? world->GetFirstPlayerController() : nullptr;
 			if (!player)
 				return false;
 
@@ -280,8 +304,10 @@ namespace AsaApi
 
 			TSubclassOf<UPrimalItem> archetype;
 			archetype.uClass = UVictoryCore::BPLoadClass(bpFstr);
+			if (archetype.uClass == nullptr)
+				return false;
 
-			UPrimalItem* item = UPrimalItem::AddNewItem(archetype, nullptr, false, false, item_quality, false, amount, force_blueprint, 0, false, nullptr, 0, 0, 0, true, false, false, false, GetWorld());
+			UPrimalItem* item = UPrimalItem::AddNewItem(archetype, nullptr, false, false, item_quality, false, amount, force_blueprint, 0, false, nullptr, 0, 0, 0, true, false, false, false, world);
 
 			if (!item)
 				return false;
@@ -318,7 +344,8 @@ namespace AsaApi
 		{
 			if (player == nullptr)
 			{
-				player = static_cast<AShooterPlayerController*>(GetWorld()->GetFirstPlayerController());
+				UWorld* world = GetWorld();
+				player = world != nullptr ? static_cast<AShooterPlayerController*>(world->GetFirstPlayerController()) : nullptr;
 				if (player == nullptr)
 				{
 					return nullptr;
@@ -347,7 +374,8 @@ namespace AsaApi
 
 					dino->TamerStringField() = player_name;
 
-					state->SetTribeTamingDinoSettings(dino);
+					if (state != nullptr)
+						state->SetTribeTamingDinoSettings(dino);
 
 					dino->TameDino(player, true, 0, true, true, false, false);
 				}
@@ -467,8 +495,13 @@ namespace AsaApi
 				return -1;
 			}
 
-			UPrimalInventoryComponent* inventory_component =
-				player_controller->GetPlayerCharacter()->MyInventoryComponentField();
+			AShooterCharacter* character = player_controller->GetPlayerCharacter();
+			if (character == nullptr)
+			{
+				return -1;
+			}
+
+			UPrimalInventoryComponent* inventory_component = character->MyInventoryComponentField();
 			if (inventory_component == nullptr)
 			{
 				return -1;
@@ -479,6 +512,11 @@ namespace AsaApi
 
 			for (UPrimalItem* item : inventory_component->InventoryItemsField())
 			{
+				if (item == nullptr)
+				{
+					continue;
+				}
+
 				item->GetItemName(&name, true, false, nullptr);
 
 				if (name.Equals(item_name, ESearchCase::IgnoreCase))
@@ -525,8 +563,9 @@ namespace AsaApi
 		static FORCEINLINE uint64 GetPlayerID(APrimalCharacter* character)
 		{
 			auto* shooter_character = static_cast<AShooterCharacter*>(character);
-			return shooter_character != nullptr && shooter_character->GetPlayerData() != nullptr
-				? shooter_character->GetPlayerData()->MyDataField()->PlayerDataIDField()
+			auto* player_data = shooter_character != nullptr ? shooter_character->GetPlayerData() : nullptr;
+			return player_data != nullptr && player_data->MyDataField() != nullptr
+				? player_data->MyDataField()->PlayerDataIDField()
 				: 0;
 		}
 
@@ -545,10 +584,17 @@ namespace AsaApi
 				return eos_id;
 			}
 
-			GetShooterGameMode()->GetSteamIDStringForPlayerID(&eos_id, player_id);
+			AShooterGameMode* game_mode = GetShooterGameMode();
+			UWorld* world = GetWorld();
+			if (game_mode == nullptr || world == nullptr)
+			{
+				return eos_id;
+			}
+
+			game_mode->GetSteamIDStringForPlayerID(&eos_id, player_id);
 			if (eos_id.IsEmpty())
 			{
-				const auto& player_controllers = GetWorld()->PlayerControllerListField();
+				const auto& player_controllers = world->PlayerControllerListField();
 				for (TWeakObjectPtr<APlayerController> player_controller : player_controllers)
 				{
 					auto* shooter_pc = static_cast<AShooterPlayerController*>(player_controller.Get());
@@ -561,7 +607,7 @@ namespace AsaApi
 
 				if (!eos_id.IsEmpty())
 				{
-					GetShooterGameMode()->AddPlayerID(player_id, &eos_id, false);
+					game_mode->AddPlayerID(player_id, &eos_id, false);
 				}
 			}
 
@@ -590,6 +636,15 @@ namespace AsaApi
 			if (!the_class)
 				return FString("");
 
+			// The path of a class that sits directly in its package is made of the two names only
+			UObject* package = the_class->OuterPrivateField();
+			const bool cacheable = package != nullptr && package->OuterPrivateField() == nullptr;
+
+			BlueprintPathEntry cached;
+			if (cacheable && BlueprintPathCache.Find(the_class, cached) && cached.Name == the_class->NamePrivateField()
+				&& cached.PackageName == package->NamePrivateField())
+				return FString(cached.Path.c_str());
+
 			FString path;
 			TSubclassOf<UObject> subclass;
 			subclass.uClass = the_class;
@@ -598,10 +653,14 @@ namespace AsaApi
 			if (!result || result->IsEmpty())
 				return FString("");
 
-			if (result->EndsWith(TEXT("_C")))
-				return FString::Printf(TEXT("Blueprint'%s'"), *result->LeftChop(2));
-			else
-				return FString::Printf(TEXT("Blueprint'%s'"), **result);
+			const FString blueprint = result->EndsWith(TEXT("_C"))
+				? FString::Printf(TEXT("Blueprint'%s'"), *result->LeftChop(2))
+				: FString::Printf(TEXT("Blueprint'%s'"), **result);
+
+			if (cacheable)
+				BlueprintPathCache.Set(the_class, { the_class->NamePrivateField(), package->NamePrivateField(), *blueprint });
+
+			return blueprint;
 		}
 
 
@@ -610,7 +669,8 @@ namespace AsaApi
 		 */
 		FORCEINLINE AShooterGameState* GetGameState()
 		{
-			return static_cast<AShooterGameState*>(GetWorld()->GameStateField().Get());
+			UWorld* world = GetWorld();
+			return world != nullptr ? static_cast<AShooterGameState*>(world->GameStateField().Get()) : nullptr;
 		}
 
 		/**
@@ -665,7 +725,11 @@ namespace AsaApi
 		 */
 		FORCEINLINE UPrimalGameData* GetGameData()
 		{
-			UPrimalGlobals* singleton = static_cast<UPrimalGlobals*>(Globals::GEngine()()->GameSingletonField().Get());
+			UEngine* engine = Globals::GEngine()();
+			UPrimalGlobals* singleton = engine != nullptr ? static_cast<UPrimalGlobals*>(engine->GameSingletonField().Get()) : nullptr;
+			if (singleton == nullptr)
+				return nullptr;
+
 			return (singleton->PrimalGameDataOverrideField() != nullptr) ? singleton->PrimalGameDataOverrideField() : singleton->PrimalGameDataField();
 		}
 
@@ -676,7 +740,9 @@ namespace AsaApi
 		{
 			TArray<AActor*> out_actors;
 
-			UVictoryCore::ServerOctreeOverlapActors(&out_actors, GetWorld(), &location, radius, ActorType, true);
+			UWorld* world = GetWorld();
+			if (world != nullptr)
+				UVictoryCore::ServerOctreeOverlapActors(&out_actors, world, &location, radius, ActorType, true);
 
 			return out_actors;
 		}
@@ -686,9 +752,7 @@ namespace AsaApi
 		 */
 		FORCEINLINE TArray<AActor*> GetAllActorsInRange(FVector location, float radius, EServerOctreeGroup::Type ActorType, TArray<AActor*> ignores)
 		{
-			TArray<AActor*> out_actors;
-
-			UVictoryCore::ServerOctreeOverlapActors(&out_actors, GetWorld(), &location, radius, ActorType, true);
+			TArray<AActor*> out_actors = GetAllActorsInRange(location, radius, ActorType);
 
 			for (AActor* ignore : ignores)
 				out_actors.Remove(ignore);
@@ -702,14 +766,21 @@ namespace AsaApi
 		FORCEINLINE MapCoords FVectorToCoords(FVector actor_position)
 		{
 			MapCoords coords;
-			AWorldSettings* world_settings = GetWorld()->GetWorldSettings(false, true);
+			UWorld* world = GetWorld();
+			AWorldSettings* world_settings = world != nullptr ? world->GetWorldSettings(false, true) : nullptr;
+			if (world_settings == nullptr)
+				return coords;
+
 			APrimalWorldSettings* p_world_settings = static_cast<APrimalWorldSettings*>(world_settings);
 
 			UMinimapData* minimap_data = nullptr;
 			if (p_world_settings->CurrentMinimapDataField().uClass)
 				minimap_data = static_cast<UMinimapData*>(p_world_settings->CurrentMinimapDataField().uClass->GetDefaultObject(true));
-			else
-				minimap_data = static_cast<UMinimapData*>(UVictoryCore::BPLoadClass("Blueprint'/Game/ASA/Minimap/Core/MinimapData_Base.MinimapData_Base'")->GetDefaultObject(true));
+			else if (UClass* base_minimap = UVictoryCore::BPLoadClass("Blueprint'/Game/ASA/Minimap/Core/MinimapData_Base.MinimapData_Base'"))
+				minimap_data = static_cast<UMinimapData*>(base_minimap->GetDefaultObject(true));
+
+			if (minimap_data == nullptr)
+				return coords;
 
 			FMapData* map_data = nullptr;
 			if (minimap_data->MinimapDataField().Num() == 1)
@@ -820,10 +891,22 @@ namespace AsaApi
 		 */
 		void RunHiddenCommand(AShooterPlayerController* _this, FString* Command)
 		{
+			if (_this == nullptr || Command == nullptr)
+				return;
+
+			// Looked up by name, so a plugin that uses this still loads on an API without the function. There the command
+			// runs without being hidden.
+			using RunHiddenFn = void (*)(AShooterPlayerController*, FString*);
+			static const auto run_hidden = reinterpret_cast<RunHiddenFn>(reinterpret_cast<void*>(
+				GetProcAddress(GetModuleHandleW(L"AsaApi.dll"), "AsaApiRunHiddenCommand")));
+			if (run_hidden != nullptr)
+			{
+				run_hidden(_this, Command);
+				return;
+			}
+
 			FString result;
-			HideCommand = true;
 			_this->ConsoleCommand(&result, Command, false);
-			HideCommand = false;
 		}
 
 		/**

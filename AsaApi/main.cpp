@@ -2,6 +2,7 @@
 #include "..\Private\IBaseApi.h"
 #include "..\Private\Ark\ArkBaseApi.h"
 #include "..\Private\ApiConfig.h"
+#include "..\Private\ScopedHandle.h"
 
 #include "Tools.h"
 #include <filesystem>
@@ -10,29 +11,21 @@
 
 DWORD GetParentProcessId()
 {
-	const DWORD InvalidParentProcessId = 0;
+	const API::UniqueHandle snapshot = API::OwnHandle(CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0));
+	if (!snapshot)
+		return 0;
 
-	HANDLE Snapshot = 0;
-	PROCESSENTRY32 ProcessEntry;
-	DWORD PID = GetCurrentProcessId();
+	const DWORD process_id = GetCurrentProcessId();
+	PROCESSENTRY32 entry{};
+	entry.dwSize = sizeof(entry);
 
-	Snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-	if (Snapshot == INVALID_HANDLE_VALUE)
-		return InvalidParentProcessId;
-
-	ZeroMemory(&ProcessEntry, sizeof(ProcessEntry));
-	ProcessEntry.dwSize = sizeof(ProcessEntry);
-
-	if (!Process32First(Snapshot, &ProcessEntry))
-		return InvalidParentProcessId;
-
-	do
+	for (BOOL found = Process32First(snapshot.get(), &entry); found; found = Process32Next(snapshot.get(), &entry))
 	{
-		if (ProcessEntry.th32ProcessID == PID)
-			return ProcessEntry.th32ParentProcessID;
-	} while (Process32Next(Snapshot, &ProcessEntry));
+		if (entry.th32ProcessID == process_id)
+			return entry.th32ParentProcessID;
+	}
 
-	return InvalidParentProcessId;
+	return 0;
 }
 
 bool AttachToParent()
@@ -65,13 +58,17 @@ void DeleteOldLogFiles()
 	// MaxAge (hours) sits next to Enable under settings.DeleteOldLogs
 	const int maxAgeInSeconds = AsaApi::Config::Value(deleteOldLogs, "MaxAge", 24) * 3600;
 
-	for (const auto& entry : std::filesystem::directory_iterator(folderPath)) {
+	std::error_code iterator_error;
+	for (std::filesystem::directory_iterator iterator(folderPath, iterator_error), end;
+		!iterator_error && iterator != end; iterator.increment(iterator_error)) {
+		const auto& entry = *iterator;
 		// The crash context log only grows when the server crashes, so it would usually be past MaxAge
 		// by the time someone looks for it. It stays small; delete it by hand if wanted.
 		if (entry.path().filename() == "AsaApiCrashContext.log")
 			continue;
 
-		if (entry.is_regular_file()) {
+		std::error_code status_error;
+		if (entry.is_regular_file(status_error)) {
 			try
 			{
 				std::filesystem::file_time_type file_time = std::filesystem::last_write_time(entry);
@@ -79,15 +76,15 @@ void DeleteOldLogFiles()
 				std::time_t tt = std::chrono::system_clock::to_time_t(sctp);
 
 				if (std::difftime(std::time(nullptr), tt) > maxAgeInSeconds) {
-					Log::GetLog()->info("Deleted log file: {}", entry.path().filename().string());
-
 					std::filesystem::remove(entry.path());
+
+					Log::GetLog()->info("Deleted log file: {}", entry.path().filename().string());
 				}
 			}
 			catch (std::exception& error)
 			{
-				Log::GetLog()->error("Error: {}", error.what());
-				break;
+				// Usually a file another server still has open; the others can still go
+				Log::GetLog()->warn("Old log file not deleted: {}", error.what());
 			}
 		}
 	}

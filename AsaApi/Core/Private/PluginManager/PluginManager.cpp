@@ -65,10 +65,13 @@ namespace API
 
 		EssentialPlugins::BeginWebhookReport();
 
-		for (const auto& dir_name : fs::directory_iterator(dir_path))
+		std::error_code iterator_error;
+		for (fs::directory_iterator iterator(dir_path, iterator_error), end; !iterator_error && iterator != end;
+			iterator.increment(iterator_error))
 		{
-			const auto& path = dir_name.path();
-			if (!is_directory(path))
+			const auto& path = iterator->path();
+			std::error_code status_error;
+			if (!fs::is_directory(path, status_error))
 			{
 				continue;
 			}
@@ -106,6 +109,9 @@ namespace API
 				Log::GetLog()->warn("({}) {}", __FUNCTION__, error.what());
 			}
 		}
+
+		if (iterator_error)
+			Log::GetLog()->error("Failed to read {}: {}", dir_path, iterator_error.message());
 
 		EssentialPlugins::SendWebhookReport();
 

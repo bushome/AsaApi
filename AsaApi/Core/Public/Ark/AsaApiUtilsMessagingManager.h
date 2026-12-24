@@ -18,6 +18,8 @@ public:
 	FORCEINLINE FString SendNotificationPrettyToPlayer(APlayerController* PC, const FString& Text, const FLinearColor& BackgroundColor, const FLinearColor& TextColor,
 		const double TextScale, const double Duration, const Position TextJustification, const Position ScreenPosition, const bool bAddToChat)
 	{
+		if (!PC)
+			return "";
 		return SendNotificationPrettyToPlayer(PC->GetEOSId(), Text, BackgroundColor, TextColor, TextScale, Duration, TextJustification, ScreenPosition, bAddToChat);
 	}
 
@@ -36,7 +38,10 @@ public:
 	{
 		TArray<FString> ids;
 		for (APlayerController* PC : PCs)
-			ids.Add(PC->GetEOSId());
+		{
+			if (PC)
+				ids.Add(PC->GetEOSId());
+		}
 		return SendNotificationPrettyToPlayers(ids, Text, BackgroundColor, TextColor, TextScale, Duration, TextJustification, ScreenPosition, bAddToChat);
 	}
 

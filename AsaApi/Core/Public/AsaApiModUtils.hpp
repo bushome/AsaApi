@@ -5,7 +5,7 @@
 namespace AsaApiModUtils
 {
 	/*Reference to the singleton actor of the mod*/
-	TWeakObjectPtr<AActor> Singleton;
+	inline TWeakObjectPtr<AActor> Singleton;
 
 	/**
 	* \brief Returns the actor singleton, and loads the weak reference to the singleton actor
@@ -16,7 +16,7 @@ namespace AsaApiModUtils
 		if (!Singleton)
 		{
 			ACustomActorList* actorList = UVictoryCore::GetCustomActorList(AsaApi::GetApiUtils().GetWorld(), "ApiUtilsCCA");
-			if (actorList != nullptr)
+			if (actorList != nullptr && actorList->ActorListField().Num() > 0)
 				Singleton = GetWeakReference(actorList->ActorListField()[0]);
 
 			if (!Singleton)
@@ -26,7 +26,8 @@ namespace AsaApiModUtils
 				if (SingletonClass != nullptr)
 				{
 					UGameplayStatics::GetAllActorsOfClass(AsaApi::GetApiUtils().GetWorld(), SingletonClass, &actors);
-					Singleton = GetWeakReference(actors[0]);
+					if (actors.Num() > 0)
+						Singleton = GetWeakReference(actors[0]);
 				}
 			}
 		}
@@ -121,7 +122,7 @@ namespace AsaApiModUtils
 			Character->GetBuffs(&buffs);
 			for (APrimalBuff* buff : buffs)
 			{
-				if (buff->CustomTagField().Compare("ApiUtilsModBuff") == 0)
+				if (buff != nullptr && buff->CustomTagField().Compare("ApiUtilsModBuff") == 0)
 					return static_cast<APrimalBuff_ApiUtils*>(buff);
 			}
 		}
@@ -136,7 +137,7 @@ namespace AsaApiModUtils
 	*/
 	FORCEINLINE APrimalBuff_ApiUtils* GetBuffForPlayer(AShooterPlayerController* PC)
 	{
-		return GetBuffForPlayer(PC->GetPlayerCharacter());
+		return PC != nullptr ? GetBuffForPlayer(PC->GetPlayerCharacter()) : nullptr;
 	}
 
 	/**

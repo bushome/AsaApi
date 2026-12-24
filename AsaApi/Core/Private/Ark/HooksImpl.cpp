@@ -107,7 +107,15 @@ namespace AsaApi
 		Log::GetLog()->info("UGameEngine::Init was called");
 		Log::GetLog()->info("Loading plugins..\n");
 
-		API::PluginManager::Get().LoadAllPlugins();
+		// Called from the engine, where nothing may escape
+		try
+		{
+			API::PluginManager::Get().LoadAllPlugins();
+		}
+		catch (const std::exception& error)
+		{
+			Log::GetLog()->error("Failed to load plugins - {}", error.what());
+		}
 
 		dynamic_cast<API::IBaseApi&>(*API::game_api).RegisterCommands();
 	}
@@ -129,9 +137,11 @@ namespace AsaApi
 
 		AShooterGameMode_InitGame_original(a_shooter_game_mode, map_name, options, error_message);
 
-		const auto& actors = AsaApi::GetApiUtils().GetWorld()->PersistentLevelField().Get()->ActorsField();
-		for (auto actor : actors)
+		UWorld* world = a_shooter_game_mode->GetWorld();
+		ULevel* level = world != nullptr ? world->PersistentLevelField().Get() : nullptr;
+		for (int i = 0; level != nullptr && i < level->ActorsField().Num(); ++i)
 		{
+			auto* actor = level->ActorsField()[i];
 			FString bp = AsaApi::GetApiUtils().GetBlueprint(actor);
 			if (bp.Equals("Blueprint'/Script/ShooterGame.PrimalPersistentWorldData'"))
 			{
@@ -176,7 +186,11 @@ namespace AsaApi
 			Command->Empty();
 
 		if (HideCommand)
-			return _this->PlayerField().Get()->ConsoleCommand(result, Command, false);
+		{
+			// Null for a player who is just disconnecting. The caller owns result, which may not be constructed yet.
+			auto* player = _this->PlayerField().Get();
+			return player != nullptr ? player->ConsoleCommand(result, Command, false) : new (result) FString();
+		}
 		else
 			return AShooterPlayerController_ConsoleCommand_original(_this, result, Command, bWriteToLog);
 	}

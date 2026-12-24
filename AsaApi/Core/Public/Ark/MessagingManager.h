@@ -85,11 +85,18 @@ public:
 	template <typename T, typename... Args>
 	FORCEINLINE void SendServerMessageToAll(FLinearColor msg_color, const T* msg, Args&&... args)
 	{
+		if (!WorldContext)
+			return;
+
 		FString text(FString::Format(msg, std::forward<Args>(args)...));
 
 		const auto& player_controllers = WorldContext->PlayerControllerListField();
 		for (TWeakObjectPtr<APlayerController> player_controller : player_controllers)
-			SendServerMessage_Impl(static_cast<AShooterPlayerController*>(player_controller.Get()), msg_color, text);
+		{
+			AShooterPlayerController* shooter_pc = static_cast<AShooterPlayerController*>(player_controller.Get());
+			if (shooter_pc)
+				SendServerMessage_Impl(shooter_pc, msg_color, text);
+		}
 	}
 
 	/**
@@ -107,6 +114,9 @@ public:
 	FORCEINLINE void SendNotificationToAll(FLinearColor color, float display_scale,
 		float display_time, UTexture2D* icon, const T* msg, Args&&... args)
 	{
+		if (!WorldContext)
+			return;
+
 		FString text(FString::Format(msg, std::forward<Args>(args)...));
 
 		const auto& player_controllers = WorldContext->PlayerControllerListField();
@@ -129,11 +139,10 @@ public:
 	template <typename T, typename... Args>
 	FORCEINLINE void SendChatMessageToAll(const FString& sender_name, const T* msg, Args&&... args)
 	{
-		const FString text(FString::Format(msg, std::forward<Args>(args)...));
+		if (!WorldContext)
+			return;
 
-		FPrimalChatMessage chat_message;
-		chat_message.SenderName = sender_name;
-		chat_message.Message = text;
+		const FString text(FString::Format(msg, std::forward<Args>(args)...));
 
 		const auto& player_controllers = WorldContext->PlayerControllerListField();
 		for (TWeakObjectPtr<APlayerController> player_controller : player_controllers)

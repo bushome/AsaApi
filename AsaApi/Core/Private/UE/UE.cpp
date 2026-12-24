@@ -12,7 +12,7 @@ ARK_API FProperty* UObject::FindProperty(FName name)
 {
 	for (FProperty* Property = this->ClassPrivateField()->PropertyLinkField(); Property != nullptr; Property = Property->PropertyLinkNextField())
 	{
-		if (Property->NamePrivateField().ToString().Equals(name.ToString()))
+		if (Property->NamePrivateField() == name)
 			return Property;
 	}
 	return nullptr;

@@ -73,12 +73,9 @@ namespace AsaApi
 		if (!player_controller)
 			return;
 
-		const FString eos_id = AsaApi::IApiUtils::GetEOSIDFromController(player_controller);
-
-		if (!eos_id.IsEmpty())
-		{
-			eos_id_map_.erase(eos_id);
-		}
+		// Not by ID alone: a player who reconnected may already be listed with a newer controller, and a controller
+		// that has lost its ID must not stay listed after the engine frees it
+		std::erase_if(eos_id_map_, [player_controller](const auto& entry) { return entry.second == player_controller; });
 	}
 
 	AShooterPlayerController* ApiUtils::FindPlayerFromEOSID_Internal(const FString& eos_id) const
@@ -95,9 +92,9 @@ namespace AsaApi
 			found_player = iter->second;
 		}
 
-		if (found_player == nullptr)
+		if (found_player == nullptr && u_world_ != nullptr)
 		{
-			const auto& player_controllers = GetWorld()->PlayerControllerListField();
+			const auto& player_controllers = u_world_->PlayerControllerListField();
 			for (TWeakObjectPtr<APlayerController> player_controller : player_controllers)
 			{
 				AShooterPlayerController* shooter_pc = static_cast<AShooterPlayerController*>(player_controller.Get());
@@ -179,8 +176,9 @@ namespace AsaApi
 				{
 					TArray<FString> parsedName;
 					it->first.ParseIntoArray(parsedName, L"\\", true);
+					const std::string name = parsedName.Num() > 0 ? parsedName.Last().ToString() : it->first.ToString();
 					Log::GetLog()->warn("[OPTIONAL MOD MISSING] 'AsaApiUtils' (Mod ID: 955333) not available for '{}'. Falling back to default messaging system. Reason: {}",
-						parsedName.Last().ToString(), error.value());
+						name, error.value());
 					Log::GetLog()->warn("[OPTIONAL] Download: https://www.curseforge.com/ark-survival-ascended/mods/asa-api-utils");
 
 					if (it->first.Equals("Default"))
@@ -216,7 +214,26 @@ namespace AsaApi
 			return std::make_shared<MessagingManager>(); // fall back to default
 	}
 
-	// Free function
+	// Free functions
+
+	// Plugins find this by name (see IApiUtils::RunHiddenCommand): HideCommand exists once in every DLL, and the
+	// ConsoleCommand hook reads the one in this DLL
+	extern "C" ARK_API void AsaApiRunHiddenCommand(AShooterPlayerController* player_controller, FString* command)
+	{
+		if (player_controller == nullptr || command == nullptr)
+			return;
+
+		struct HideGuard
+		{
+			bool previous{HideCommand};
+			HideGuard() { HideCommand = true; }
+			~HideGuard() { HideCommand = previous; }
+		} guard;
+
+		FString result;
+		player_controller->ConsoleCommand(&result, command, false);
+	}
+
 	IApiUtils& GetApiUtils()
 	{
 		return *API::game_api->GetApiUtils();
