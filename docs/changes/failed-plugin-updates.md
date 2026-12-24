@@ -42,4 +42,13 @@ The reload code before and after this change was compiled on Linux with stand-in
 
 The waiting times are covered by [`tests/ReloadRetryTests.cpp`](../../tests/ReloadRetryTests.cpp).
 
-Not run yet: a Visual Studio build, and the probe on a server.
+On the test server (ASA 104.5, 24 December 2026), with the Visual Studio build and the usual plugins, using the probe:
+
+| Probe mode | Result |
+|---|---|
+| `ok` | reloaded, 1 world save |
+| `init` | the failure was logged and the old version loaded again |
+| `unload` | 1 world save, `Plugin_Unload` run once, one warning; nothing more in the next 75 seconds. The waiting update was applied at the next start |
+| `unload-int` | the same; the server kept running |
+
+Not run on a server: a copy that fails, a DLL that can't be released, and a file that is still being uploaded.
