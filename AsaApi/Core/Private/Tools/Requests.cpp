@@ -75,7 +75,7 @@ namespace API
 			void operator()(X509* certificate) const noexcept { X509_free(certificate); }
 		};
 
-		std::size_t AddWindowsRootStoreToContext(SSL_CTX* sslContext, DWORD storeLocation)
+		void AddWindowsRootStoreToContext(SSL_CTX* sslContext, DWORD storeLocation)
 		{
 			const std::unique_ptr<void, CertificateStoreCloser> certificateStore(CertOpenStore(
 				CERT_STORE_PROV_SYSTEM_W,
@@ -84,10 +84,9 @@ namespace API
 				storeLocation | CERT_STORE_OPEN_EXISTING_FLAG | CERT_STORE_READONLY_FLAG,
 				L"ROOT"));
 			if (!certificateStore)
-				return 0;
+				return;
 
 			X509_STORE* opensslStore = SSL_CTX_get_cert_store(sslContext);
-			std::size_t certificatesAdded = 0;
 			// Each call frees the certificate it is given, and the last one returns nullptr
 			PCCERT_CONTEXT certificate = nullptr;
 			while ((certificate = CertEnumCertificatesInStore(certificateStore.get(), certificate)) != nullptr)
@@ -101,22 +100,123 @@ namespace API
 					continue;
 				}
 
-				if (X509_STORE_add_cert(opensslStore, opensslCertificate.get()) == 1)
-					++certificatesAdded;
-				else
+				if (X509_STORE_add_cert(opensslStore, opensslCertificate.get()) != 1)
 					ERR_clear_error(); // Duplicate roots are expected across Windows stores.
 			}
-
-			return certificatesAdded;
 		}
 
 		void LoadWindowsTrustedRoots(SSL_CTX* sslContext)
 		{
-			const std::size_t rootsLoaded =
-				AddWindowsRootStoreToContext(sslContext, CERT_SYSTEM_STORE_LOCAL_MACHINE)
-				+ AddWindowsRootStoreToContext(sslContext, CERT_SYSTEM_STORE_CURRENT_USER);
-			if (rootsLoaded == 0)
-				throw std::runtime_error("Unable to load trusted certificates from the Windows ROOT stores");
+			AddWindowsRootStoreToContext(sslContext, CERT_SYSTEM_STORE_LOCAL_MACHINE);
+			AddWindowsRootStoreToContext(sslContext, CERT_SYSTEM_STORE_CURRENT_USER);
+		}
+
+		struct CertificateFreer
+		{
+			void operator()(const CERT_CONTEXT* certificate) const noexcept { CertFreeCertificateContext(certificate); }
+		};
+
+		struct CertificateChainFreer
+		{
+			void operator()(const CERT_CHAIN_CONTEXT* chain) const noexcept { CertFreeCertificateChain(chain); }
+		};
+
+		using WindowsCertificate = std::unique_ptr<const CERT_CONTEXT, CertificateFreer>;
+
+		// Copies an OpenSSL certificate into a Windows certificate store; empty on failure
+		WindowsCertificate AddToStore(HCERTSTORE store, X509* certificate)
+		{
+			unsigned char* encoded = nullptr;
+			const int size = i2d_X509(certificate, &encoded);
+			if (size <= 0)
+			{
+				ERR_clear_error();
+				return {};
+			}
+
+			PCCERT_CONTEXT added = nullptr;
+			if (!CertAddEncodedCertificateToStore(store, X509_ASN_ENCODING, encoded, static_cast<DWORD>(size),
+				CERT_STORE_ADD_ALWAYS, &added))
+				added = nullptr;
+			OPENSSL_free(encoded);
+			return WindowsCertificate(added);
+		}
+
+		int ToVerifyError(DWORD status)
+		{
+			if (status == CERT_TRUST_NO_ERROR)
+				return X509_V_OK;
+			if (status & CERT_TRUST_IS_NOT_SIGNATURE_VALID)
+				return X509_V_ERR_CERT_SIGNATURE_FAILURE;
+			if (status & CERT_TRUST_IS_UNTRUSTED_ROOT)
+				return X509_V_ERR_SELF_SIGNED_CERT_IN_CHAIN;
+			if (status & CERT_TRUST_IS_PARTIAL_CHAIN)
+				return X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY;
+			if (status & CERT_TRUST_IS_NOT_TIME_VALID)
+				return X509_V_ERR_CERT_HAS_EXPIRED;
+			if (status & CERT_TRUST_IS_NOT_VALID_FOR_USAGE)
+				return X509_V_ERR_INVALID_PURPOSE;
+			return X509_V_ERR_CERT_UNTRUSTED;
+		}
+
+		int CheckChainWithWindows(X509_STORE_CTX* context)
+		{
+			X509* serverCertificate = X509_STORE_CTX_get0_cert(context);
+			const std::unique_ptr<void, CertificateStoreCloser> store(
+				CertOpenStore(CERT_STORE_PROV_MEMORY, 0, 0, 0, nullptr));
+			if (serverCertificate == nullptr || !store)
+				return X509_V_ERR_UNSPECIFIED;
+
+			// The other certificates the server sent, for Windows to build the chain with
+			const STACK_OF(X509)* sent = X509_STORE_CTX_get0_untrusted(context);
+			for (int i = 0; i < sk_X509_num(sent); ++i)
+				AddToStore(store.get(), sk_X509_value(sent, i));
+
+			const WindowsCertificate certificate = AddToStore(store.get(), serverCertificate);
+			if (!certificate)
+				return X509_V_ERR_UNSPECIFIED;
+
+			LPSTR serverUsage = const_cast<LPSTR>(szOID_PKIX_KP_SERVER_AUTH);
+			CERT_CHAIN_PARA parameters{};
+			parameters.cbSize = sizeof(parameters);
+			parameters.RequestedUsage.dwType = USAGE_MATCH_TYPE_AND;
+			parameters.RequestedUsage.Usage.cUsageIdentifier = 1;
+			parameters.RequestedUsage.Usage.rgpszUsageIdentifier = &serverUsage;
+
+			PCCERT_CHAIN_CONTEXT built = nullptr;
+			if (!CertGetCertificateChain(nullptr, certificate.get(), nullptr, store.get(), &parameters, 0, nullptr, &built))
+				return X509_V_ERR_UNSPECIFIED;
+			const std::unique_ptr<const CERT_CHAIN_CONTEXT, CertificateChainFreer> chain(built);
+			return ToVerifyError(chain->TrustStatus.dwErrorStatus);
+		}
+
+		// OpenSSL's own chain check first. If it fails, Windows checks the chain and decides: it downloads many
+		// root certificates when they are first needed, and OpenSSL knows just the installed ones. Windows refuses
+		// expired and untrusted certificates itself. Poco checks the host name afterwards.
+		int VerifyCertificateChain(X509_STORE_CTX* context, void*)
+		{
+			if (X509_verify_cert(context) == 1)
+				return 1;
+
+			const int error = CheckChainWithWindows(context);
+			X509_STORE_CTX_set_error(context, error);
+			if (error == X509_V_OK)
+			{
+				ERR_clear_error();
+				return 1;
+			}
+
+			// The exception only says "certificate verify failed". Repeats of the same reason are not logged.
+			static std::atomic<int> lastLogged{ X509_V_OK };
+			if (lastLogged.exchange(error) != error)
+			{
+				const auto* ssl = static_cast<const SSL*>(
+					X509_STORE_CTX_get_ex_data(context, SSL_get_ex_data_X509_STORE_CTX_idx()));
+				const char* host = ssl != nullptr ? SSL_get_servername(ssl, TLSEXT_NAMETYPE_host_name) : nullptr;
+				Log::GetLog()->warn("HTTPS certificate of {} refused: {}", host != nullptr ? host : "the server",
+					X509_verify_cert_error_string(error));
+			}
+			return 0;
 		}
 
 		class SSLRuntime final
@@ -150,6 +250,7 @@ namespace API
 				Poco::SharedPtr<Poco::Net::InvalidCertificateHandler> certificateHandler =
 					new Poco::Net::RejectCertificateHandler(false);
 				context_->setInvalidCertificateHandler(certificateHandler);
+				SSL_CTX_set_cert_verify_callback(context_->sslContext(), VerifyCertificateChain, nullptr);
 			}
 
 			Poco::Net::Context::Ptr GetContext() const

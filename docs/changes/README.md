@@ -24,6 +24,7 @@ New changes get a page here when they are added.
 - [A plugin update that fails no longer repeats, loses the plugin or ends the server](failed-plugin-updates.md)
 - [The offsets cache comes from the next address when one doesn't have it](cache-mirrors.md) (3.3)
 - [HTTP form fields are encoded, and 201 and 202 replies keep their body](http-form-fields-and-replies.md) (3.3)
+- [HTTPS works when a root certificate is not installed yet](https-missing-roots.md) (3.3)
 - [Null checks in the helpers, hidden commands, old logs](helper-checks.md) (3.3)
 
 ## Performance
