@@ -110,6 +110,11 @@ Six more declarations named functions that moved, were renamed or lost their int
 - `APrimalStructure::GetIgnorePawns` is called `ShouldCameraPassThrough` now, with the same code. Both names work.
 - `APrimalStructureWatchtower::GetGUID`, `APrimalStructureWatchtower::_getUObject` and `AWindBooster::_getUObject` belonged to an interface these classes no longer have. Calling them gives a compile-time error, like the related functions above.
 
+Two fields:
+
+- `UPrimalActor::ClientReplicationSendNowThreshold` was replaced in 101.9 by `OverridePrimitiveComponentsDrawDistance` at the same offset, so writing the old field changed the draw distance. The old accessor gives a compile-time error; the new field has its own.
+- `UShooterGameUserSettings::ShowPlayerServers` was called `ShowNitradoServers` in 101.9 and has its old name back in 102.6 and later. Both accessors work. They need a cache that has `UShooterGameUserSettings.ShowPlayerServers`.
+
 ## Compatibility
 
 The exported AsaApi functions stay compatible with 2.11. Plugins that use the changed inline wrappers need to be rebuilt against these headers, with their call sites updated where a signature changed. Use an offsets cache that matches the dedicated server executable and has been checked against these headers.
