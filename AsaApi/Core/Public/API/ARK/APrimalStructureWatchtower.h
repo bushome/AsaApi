@@ -17,7 +17,7 @@ public:
 
 	void OnActivated(AShooterPlayerController* PC) = delete;
 	bool TryMultiUse(APlayerController* ForPC, int UseIndex, int hitBodyIndex) { return NativeCall<bool, APlayerController*, int, int>(this, "APrimalStructureWatchtower.TryMultiUse(APlayerController*,int,int)", ForPC, UseIndex, hitBodyIndex); }
-	UObject* _getUObject() { return NativeCall<UObject*>(this, "APrimalStructureWatchtower._getUObject()"); }
+	UObject* _getUObject() = delete;
 	void BeginPlay() { NativeCall<void>(this, "APrimalStructureWatchtower.BeginPlay()"); }
 	void OnDeactivated(AShooterPlayerController* PC) = delete;
 
@@ -26,6 +26,6 @@ public:
 
 	FGuid& UuidField() = delete;
 	FGuid* GetStableGUID_Implementation(FGuid* result) = delete;
-	FGuid* GetGUID(FGuid* result) { return NativeCall<FGuid*, FGuid*>(this, "APrimalStructureWatchtower.GetGUID()", result); }
+	FGuid* GetGUID(FGuid* result) = delete;
 	bool GetStaticMinimapData_Implementation(FMinimapMarkerStaticData& OutData) = delete;
 };

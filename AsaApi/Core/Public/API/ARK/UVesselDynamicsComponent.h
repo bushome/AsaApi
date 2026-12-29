@@ -123,7 +123,7 @@ public:
 	BitFieldValue<bool, unsigned __int32> bUsePhysicsSubstepSimulationStartedEvent() { return { this, "UVesselDynamicsComponent.bUsePhysicsSubstepSimulationStartedEvent"}; }
 	BitFieldValue<bool, unsigned char> bEnableATLASPhysicsReplication() { return { this, "UVesselDynamicsComponent.bEnableATLASPhysicsReplication"}; }
 	void AddTorqueInRadians(UE::Math::TVector<double>* Torque, FName BoneName, bool bAccelChange) { if (!Torque) throw std::invalid_argument("Null native value parameter"); return NativeCall<void, UE :: Math :: TVector < double >, FName, bool>(this, "UVesselDynamicsComponent.AddTorqueInRadians(UE::Math::TVector<double>,FName,bool)", *Torque, BoneName, bAccelChange); }
-	bool ApplyKinematicStaticHit(const FHitResult& Hit, bool& bHasBlockingHits, float& ClosestHitTime) { return NativeCall<bool, const FHitResult&, bool&, float&>(this, "UVesselDynamicsComponent.ApplyKinematicStaticHit(FHitResult&,bool&,float&)", Hit, bHasBlockingHits, ClosestHitTime); }
+	bool ApplyKinematicStaticHit(const FHitResult& Hit, bool& bHasBlockingHits, float& ClosestHitTime, float DeltaTime) { return NativeCall<bool, const FHitResult&, bool&, float&, float>(this, "UVesselDynamicsComponent.ApplyKinematicStaticHit(FHitResult&,bool&,float&,float)", Hit, bHasBlockingHits, ClosestHitTime, DeltaTime); }
 	void EndPlay(EEndPlayReason::Type EndPlayReason) { NativeCall<void, EEndPlayReason::Type>(this, "UVesselDynamicsComponent.EndPlay(EEndPlayReason::Type)", EndPlayReason); }
 	bool ShouldApplyOwnerReplicatedVesselState() { return NativeCall<bool>(this, "UVesselDynamicsComponent.ShouldApplyOwnerReplicatedVesselState()"); }
 	void RefreshOwnerVesselDynamicsState() { NativeCall<void>(this, "UVesselDynamicsComponent.RefreshOwnerVesselDynamicsState()"); }

@@ -673,6 +673,6 @@ struct UCharacterMovementComponent : UPawnMovementComponent
 	void ApplyAsyncOutput(FCharacterMovementComponentAsyncOutput& Output) { NativeCall<void, FCharacterMovementComponentAsyncOutput&>(this, "UCharacterMovementComponent.ApplyAsyncOutput(FCharacterMovementComponentAsyncOutput&)", Output); }
 	void DisplayDebug(UCanvas* Canvas, const FDebugDisplayInfo& DebugDisplay, float& YL, float& YPos) { NativeCall<void, UCanvas*, const FDebugDisplayInfo&, float&, float&>(this, "UCharacterMovementComponent.DisplayDebug(UCanvas*,FDebugDisplayInfo&,float&,float&)", Canvas, DebugDisplay, YL, YPos); }
 	void CalcVelocity(float DeltaTime, float Friction, bool bFluid, float BrakingDeceleration) { NativeCall<void, float, float, bool, float>(this, "UCharacterMovementComponent.CalcVelocity(float,float,bool,float)", DeltaTime, Friction, bFluid, BrakingDeceleration); }
-	float GetJumpZVelocity() { return NativeCall<float>(this, "UCharacterMovementComponent.GetJumpZVelocity()"); }
+	float GetJumpZVelocity(bool AdditionalFlag = false) { return NativeCall<float, bool>(this, "UCharacterMovementComponent.GetJumpZVelocity(bool)", AdditionalFlag); }
 	void CallMovementUpdateDelegate(float DeltaTime, const UE::Math::TVector<double>& OldLocation, const UE::Math::TVector<double>& OldVelocity) { NativeCall<void, float, const UE::Math::TVector<double>&, const UE::Math::TVector<double>&>(this, "UCharacterMovementComponent.CallMovementUpdateDelegate(float,UE::Math::TVector<double>&,UE::Math::TVector<double>&)", DeltaTime, OldLocation, OldVelocity); }
 };

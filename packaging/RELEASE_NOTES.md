@@ -11,6 +11,7 @@ For plugin developers, after a rebuild with the 3.3 headers:
 
 - **Faster field access and native calls:** each name is looked up once and remembered. [Details](https://github.com/bushome/AsaApi/blob/v3.3/docs/changes/remembered-lookups.md)
 - **Null checks** in the player and world helpers, and `RunHiddenCommand` hides the command. [Details](https://github.com/bushome/AsaApi/blob/v3.3/docs/changes/helper-checks.md)
+- **Ten game functions** that got another parameter in ASA 101.9 are now called with it, among them `PlayWeaponAnimation`, `MeetsEngramRequirements` and `GetJumpZVelocity`. Only `ApplyKinematicStaticHit` needs a change in your source. The airship's docking functions now give the airship's answer (they always said no). [Details](https://github.com/bushome/AsaApi/blob/v3.3/docs/changes/asa-101-compat.md#ten-more-in-33)
 
 Without a rebuild:
 

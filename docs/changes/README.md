@@ -41,7 +41,7 @@ New changes get a page here when they are added.
 
 ## Game compatibility and headers
 
-- [ASA 101.9 native signatures and field layouts](asa-101-compat.md)
+- [ASA 101.9 native signatures and field layouts](asa-101-compat.md) (ten more functions in 3.3)
 - [Header fixes: `BoolIdentityConcept` and `FNPCSpawnEntry::EscortClass`](header-fixes.md)
 
 ## Dependencies and build

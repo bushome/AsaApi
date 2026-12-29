@@ -714,7 +714,8 @@ struct APrimalStructure : APrimalTargetableActor
 	void SetSnowState(int NewSnowState, bool bForce) { NativeCall<void, int, bool>(this, "APrimalStructure.SetSnowState(int,bool)", NewSnowState, bForce); }
 	void BPStructurePreGetMultiUseEntries(APlayerController* ForPC) { NativeCall<void, APlayerController*>(this, "APrimalStructure.BPStructurePreGetMultiUseEntries(APlayerController*)", ForPC); }
 	void NonPlayerFinalStructurePlacementForPC(AShooterPlayerController* ForPC, APrimalStructure* ForcePrimaryParent) { NativeCall<void, AShooterPlayerController*, APrimalStructure*>(this, "APrimalStructure.NonPlayerFinalStructurePlacementForPC(AShooterPlayerController*,APrimalStructure*)", ForPC, ForcePrimaryParent); }
-	void ReplicateAttachmentForShips() { NativeCall<void>(this, "APrimalStructure.ReplicateAttachmentForShips()"); }
+	// AdditionalFlag: false skips the MulticastProperty call that sends the attachment to the clients.
+	void ReplicateAttachmentForShips(bool AdditionalFlag = true) { NativeCall<void, bool>(this, "APrimalStructure.ReplicateAttachmentForShips(bool)", AdditionalFlag); }
 	void AddHostileStacks(int NumStacksToAdd, bool bShareWithTribeMembers, bool bShareWithOfflineMembers) { NativeCall<void, int, bool, bool>(this, "APrimalStructure.AddHostileStacks(int,bool,bool)", NumStacksToAdd, bShareWithTribeMembers, bShareWithOfflineMembers); }
 	bool IsRepairAllowed() { return NativeCall<bool>(this, "APrimalStructure.IsRepairAllowed()"); }
 	bool Primal_AllowInstancingOfSubobjects(FName PropertyName) { return NativeCall<bool, FName>(this, "APrimalStructure.Primal_AllowInstancingOfSubobjects(FName)", PropertyName); }
@@ -735,7 +736,8 @@ struct APrimalStructure : APrimalTargetableActor
 	bool BPAllowSnapRotationForStructure(int ThisSnapPointIndex, FName ThisSnapPointName, APrimalStructure* OtherStructure, int OtherStructureSnapPointIndex, FName OtherStructureSnapPointName) { return NativeCall<bool, int, FName, APrimalStructure*, int, FName>(this, "APrimalStructure.BPAllowSnapRotationForStructure(int,FName,APrimalStructure*,int,FName)", ThisSnapPointIndex, ThisSnapPointName, OtherStructure, OtherStructureSnapPointIndex, OtherStructureSnapPointName); }
 	float GetInstanceWaterPlacementMinimumWaterHeight() { return NativeCall<float>(this, "APrimalStructure.GetInstanceWaterPlacementMinimumWaterHeight()"); }
 	void StructureSkinHandleCommand(FName CommandName, APrimalStructure* ForStructure, const FBPNetExecParams& ExecParams) { NativeCall<void, FName, APrimalStructure*, const FBPNetExecParams&>(this, "APrimalStructure.StructureSkinHandleCommand(FName,APrimalStructure*,FBPNetExecParams&)", CommandName, ForStructure, ExecParams); }
-	bool GetIgnorePawns() { return NativeCall<bool>(this, "APrimalStructure.GetIgnorePawns()"); }
+	bool ShouldCameraPassThrough() { return NativeCall<bool>(this, "APrimalStructure.ShouldCameraPassThrough()"); }
+	bool GetIgnorePawns() { return ShouldCameraPassThrough(); }   // its name before 101.9
 	UE::Math::TVector<double>* OverrideWaterVolumeCheckPointOffset(UE::Math::TVector<double>* result) { return NativeCall<UE::Math::TVector<double>*, UE::Math::TVector<double>*>(this, "APrimalStructure.OverrideWaterVolumeCheckPointOffset()", result); }
 	void BPOnClientUpdatedLinkedStructures() { NativeCall<void>(this, "APrimalStructure.BPOnClientUpdatedLinkedStructures()"); }
 	FString* BPOverrideCantBuildReasonString(FString* result, int CantBuildReason) { return NativeCall<FString*, FString*, int>(this, "APrimalStructure.BPOverrideCantBuildReasonString(int)", result, CantBuildReason); }

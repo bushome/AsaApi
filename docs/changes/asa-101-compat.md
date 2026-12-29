@@ -83,6 +83,33 @@ UVictoryCore.IsChildOfClassesSoftRefT<AShooterWeapon>(TSubclassOf<UObject>,TArra
 
 </details>
 
+## Ten more in 3.3
+
+These ten functions got another parameter in 101.9 too. The headers up to 3.2 still call them without it, so the function reads whatever happens to be in that register or stack slot. A cache that only has the current names doesn't have the old ones at all.
+
+| Function | New parameter | Default | Effect |
+| --- | --- | --- | --- |
+| `APrimalCharacter::ModifyFirstPersonCameraLocation` | `APrimalCharacter* Character` | `nullptr` | The base version ignores it |
+| `APrimalStructure::ReplicateAttachmentForShips` | `bool` | `true` | `false` skips the `MulticastProperty` call that sends the attachment to the clients |
+| `AShooterWeapon::PlayWeaponAnimation` | `bool bAlwaysPlayFirstPerson` | `false` | |
+| `UCharacterMovementComponent::GetJumpZVelocity` | `bool` | `false` | The base version ignores it |
+| `UDracoFlightMovementComponent::GetDiveBonusAppliedPercent` | `bool bIgnoreWindTunnelBoost` | `false` | |
+| `UFoliageConeAttractionComponent::EvaluateConeAttractionMotion` | `double ScaleMultiplier` | `1.0` | Multiplies `OutScale` |
+| `UFoliageConeAttractionComponent::EvaluateMotion` | `double ScaleMultiplier` | `1.0` | Multiplies `OutScale` |
+| `UPrimalEngramEntry::MeetsEngramRequirements` | `bool` | `false` | `true` skips the check that the player owns the engram's DLC |
+| `UPrimalShipCannonComponent::UpdateAimToBandSlot` | `bool` | `false` | `true` aims at once instead of turning |
+| `UVesselDynamicsComponent::ApplyKinematicStaticHit` | `float DeltaTime` | none | Scales the push out of the obstacle |
+
+The defaults give the behaviour from before 101.9, so existing plugin source compiles unchanged. `ApplyKinematicStaticHit` has no value that does, so its new argument is required. Named parameters have the name from the executable's reflection data (`DeltaTime`: from its caller); the rest are called `AdditionalFlag` in the headers.
+
+Plugins that call one of these need a rebuild with the 3.3 headers. Hooks on the old names need the new name and parameter.
+
+Six more declarations named functions that moved, were renamed or lost their interface in 101.9:
+
+- `APrimalAirShip::AllowsShipyardDocking` and `CanDoDocking_Implementation`: the versions that refuse docking belong to `APrimalDropShip` now, and airships use those of `APrimalShip`. The two declarations are gone from `APrimalAirShip`, so the same call reaches the inherited function.
+- `APrimalStructure::GetIgnorePawns` is called `ShouldCameraPassThrough` now, with the same code. Both names work.
+- `APrimalStructureWatchtower::GetGUID`, `APrimalStructureWatchtower::_getUObject` and `AWindBooster::_getUObject` belonged to an interface these classes no longer have. Calling them gives a compile-time error, like the related functions above.
+
 ## Compatibility
 
 The exported AsaApi functions stay compatible with 2.11. Plugins that use the changed inline wrappers need to be rebuilt against these headers, with their call sites updated where a signature changed. Use an offsets cache that matches the dedicated server executable and has been checked against these headers.
@@ -105,5 +132,7 @@ The header changes were checked against the dedicated executable's disassembly: 
 | ASA 101.9, Steam build 27306884 | 52,746 / 52,746 | Offline cache validation |
 | ASA 101.22, Steam build 27338215 | 52,746 / 52,746 | Test-server boot; 58,325 reflected member offsets matched with zero differences |
 | ASA 101.26, Steam build 27350881 | 52,746 / 52,746 | Test-server boot, hooks initialised; 58,326 reflected member offsets matched with zero differences |
+
+The ten functions added in 3.3 were checked in builds 101.8 and 104.13: what the new parameter does, what the game passes for it, and that the default follows the old code path. Their names resolve in the 104.13 cache (Steam build 27643206), and a stand-alone test compiled the declarations and checked every argument with mocked functions. They have not been called in game.
 
 Six cannon math cases and eight beam cases passed with mocked native calls. Removing one required entry from a test cache made the strict check fail on that entry. Not yet covered: targeted in-game tests of the changed call paths. The beam trace and Draco dive paths rely on the 264-byte `FHitResult` layout seen in 101.9. See [TESTING.md](../../TESTING.md#asa-101x-compatibility).

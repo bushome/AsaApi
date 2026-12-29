@@ -117,12 +117,10 @@ public:
 	void EnforceGravityOffWhileAlive() { NativeCall<void>(this, "APrimalAirShip.EnforceGravityOffWhileAlive()"); }
 	void SimulatePhysics(float DeltaSeconds) { NativeCall<void, float>(this, "APrimalAirShip.SimulatePhysics(float)", DeltaSeconds); }
 	void ServerApplyAirShipInputs(float InThrottleInput, float InElevationInput) { NativeCall<void, float, float>(this, "APrimalAirShip.ServerApplyAirShipInputs(float,float)", InThrottleInput, InElevationInput); }
-	bool AllowsShipyardDocking() { return NativeCall<bool>(this, "APrimalAirShip.AllowsShipyardDocking()"); }
 	void Internal_FullyChangeStateTo(bool WantsToBeAnchoredAndNotDocked, bool WantsToBeUnanchoredAndFloatingAndNotDocked, int ReplicatedDockID) { NativeCall<void, bool, bool, int>(this, "APrimalAirShip.Internal_FullyChangeStateTo(bool,bool,int)", WantsToBeAnchoredAndNotDocked, WantsToBeUnanchoredAndFloatingAndNotDocked, ReplicatedDockID); }
 	float GetGroundClearance() { return NativeCall<float>(this, "APrimalAirShip.GetGroundClearance()"); }
 	void BeginPlay() { NativeCall<void>(this, "APrimalAirShip.BeginPlay()"); }
 	void SetElevationInput(float Val) { NativeCall<void, float>(this, "APrimalAirShip.SetElevationInput(float)", Val); }
-	bool CanDoDocking_Implementation() { return NativeCall<bool>(this, "APrimalAirShip.CanDoDocking_Implementation()"); }
 	bool CanFinishAnchorLowering() { return NativeCall<bool>(this, "APrimalAirShip.CanFinishAnchorLowering()"); }
 	void Tick(float DeltaSeconds) { NativeCall<void, float>(this, "APrimalAirShip.Tick(float)", DeltaSeconds); }
 

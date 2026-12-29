@@ -29,7 +29,7 @@ public:
 	void OnActivated(AShooterPlayerController* PC) = delete;
 	void ApplyBoostToDragonBP(APrimalDinoCharacter* Dragon) { NativeCall<void, APrimalDinoCharacter*>(this, "AWindBooster.ApplyBoostToDragonBP(APrimalDinoCharacter*)", Dragon); }
 	void OnEndOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp, int OtherBodyIndex) { NativeCall<void, UPrimitiveComponent*, AActor*, UPrimitiveComponent*, int>(this, "AWindBooster.OnEndOverlap(UPrimitiveComponent*,AActor*,UPrimitiveComponent*,int)", OverlappedComponent, OtherActor, OtherComp, OtherBodyIndex); }
-	UObject* _getUObject() { return NativeCall<UObject*>(this, "AWindBooster._getUObject()"); }
+	UObject* _getUObject() = delete;
 	void OnBeginOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp, int OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult) { NativeCall<void, UPrimitiveComponent*, AActor*, UPrimitiveComponent*, int, bool, const FHitResult&>(this, "AWindBooster.OnBeginOverlap(UPrimitiveComponent*,AActor*,UPrimitiveComponent*,int,bool,FHitResult&)", OverlappedComponent, OtherActor, OtherComp, OtherBodyIndex, bFromSweep, SweepResult); }
 	void RegisterBuff(APrimalDinoCharacter* Dragon, APrimalBuff* InBuff) { NativeCall<void, APrimalDinoCharacter*, APrimalBuff*>(this, "AWindBooster.RegisterBuff(APrimalDinoCharacter*,APrimalBuff*)", Dragon, InBuff); }
 	void RefreshActivator() = delete;

@@ -187,7 +187,7 @@ public:
 	void EnterScriptedMotion() { NativeCall<void>(this, "UDracoFlightMovementComponent.EnterScriptedMotion()"); }
 	void UpdateAirLoop() { NativeCall<void>(this, "UDracoFlightMovementComponent.UpdateAirLoop()"); }
 	void RestoreFlightModeAfterScriptedAction(bool bHoldSprint) { NativeCall<void, bool>(this, "UDracoFlightMovementComponent.RestoreFlightModeAfterScriptedAction(bool)", bHoldSprint); }
-	float GetDiveBonusAppliedPercent() { return NativeCall<float>(this, "UDracoFlightMovementComponent.GetDiveBonusAppliedPercent()"); }
+	float GetDiveBonusAppliedPercent(bool bIgnoreWindTunnelBoost = false) { return NativeCall<float, bool>(this, "UDracoFlightMovementComponent.GetDiveBonusAppliedPercent(bool)", bIgnoreWindTunnelBoost); }
 	void ForceSprintSkillUnlockedFor(float DurationSeconds) { NativeCall<void, float>(this, "UDracoFlightMovementComponent.ForceSprintSkillUnlockedFor(float)", DurationSeconds); }
 	void PhysicsRotation(float DeltaTime) { NativeCall<void, float>(this, "UDracoFlightMovementComponent.PhysicsRotation(float)", DeltaTime); }
 	float ResolveSprintForwardInput(float AxisValue) { return NativeCall<float, float>(this, "UDracoFlightMovementComponent.ResolveSprintForwardInput(float)", AxisValue); }
