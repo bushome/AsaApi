@@ -5,6 +5,7 @@
 - **Failed plugin updates:** when a plugin fails to unload during an automatic update, the server no longer saves the world every few seconds or goes down. If the new version doesn't load, the old one is put back. [Details](https://github.com/bushome/AsaApi/blob/v3.3/docs/changes/failed-plugin-updates.md)
 - **Update check (off by default):** set `UpdateCheck` to `true` to get one line in the API log when a newer release is out, and `UpdateWebhook` to get it in a Discord channel too. It never downloads or installs anything. [Details](https://github.com/bushome/AsaApi/blob/v3.3/docs/changes/update-check.md)
 - **Mistakes in `PluginInfo.json`:** a value of the wrong type now stops that plugin from loading, with one log line that names the plugin and the mistake. Before, the plugin ran without the API being able to unload it. If a plugin stops loading after this update, look for that line. [Details](https://github.com/bushome/AsaApi/blob/v3.3/docs/changes/resource-ownership.md)
+- **Permissions 2.1 is included:** an error in another plugin's permission callback no longer gets out of Permissions; it is logged once and the other callbacks still count. Your existing `config.json` keeps working.
 - **`Version.dll`:** if `ArkApi\AsaApi.dll` is missing or can't be loaded, the server starts without the API and `logs\AsaApiLoader.log` says why. Before, it didn't start.
 
 For plugin developers, after a rebuild with the 3.3 headers:
@@ -34,7 +35,7 @@ Updating from 3.0 or earlier: plugins that use the inline accessors changed in 3
 
 | File | Use |
 |---|---|
-| `AsaApi-<build>.zip` | Unzips into `Win64`: `AsaApiLoader.exe`, `config.json`, the OpenSSL 4.1 DLLs, `ArkApi\AsaApi.dll` (with its `.pdb`) and the Permissions plugin in `ArkApi\Plugins\Permissions` 2.0 (built from the pinned [bushome/ASA-Plugins source](https://github.com/bushome/ASA-Plugins/tree/78a8f0a8bf2c83efafc4ed049ab3ab977979ba64)). |
+| `AsaApi-<build>.zip` | Unzips into `Win64`: `AsaApiLoader.exe`, `config.json`, the OpenSSL 4.1 DLLs, `ArkApi\AsaApi.dll` (with its `.pdb`) and the Permissions plugin in `ArkApi\Plugins\Permissions`, version 2.1 ([release](https://github.com/bushome/ASA-Plugins/releases/tag/Permissions-v2.1)). |
 | `Version.dll` | Optional side loader: put it next to `ArkAscendedServer.exe` and start the server normally instead of using `AsaApiLoader.exe`. Use one method, not both. |
 | `AsaApi.lib` | For plugin developers: the import library to link plugins against. |
 
