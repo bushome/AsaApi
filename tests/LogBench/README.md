@@ -30,6 +30,18 @@ LogBench.Run compare 5000 2
 
 The `legacy` and `direct` rows send identical, preformatted info lines with the same plugin name to the shared console and file. Both paths flush each line. The test alternates which path goes first for each pair and excludes message generation and the warm-up from the timing. The final column sums the timed calls for each round. Use the two rows in the same table to compare the paths. The regular `LogBench.Run` includes message formatting in its timings.
 
+## Separating the file write and flush
+
+Run this mode against the existing API DLL. It uses the same legacy file sink as the original `file+flush` row and sends each preformatted info line through `log()` and then `flush()`. The `write`, `flush` and `total` rows report paired samples. The total spans both calls and includes the midpoint timer reading. Each run also performs 20 warm-up pairs. The measured lines go only to the file sink. The final report goes to RCON and the shared log after timing.
+
+```text
+LogBench.Run filesplit 500 1
+LogBench.Run filesplit 1500 3
+LogBench.Run filesplit 5000 2
+```
+
+Capture each full reply with the console minimized. The report identifies the slowest write, flush and combined pair with both timings and the round and line number. The `write` phase includes any rotation work. In the active log and rotated backups, look for `[LogBench.filesplit][info] bench <run ID> round <round> line <line>` using the run ID from the reply. A reported slow line at the start of a new log identifies the call associated with rotation. The legacy sink returns no write status, so the logs are also the check that the lines were written.
+
 ## Comparing two builds
 
 To see the async console change yourself: run `LogBench.Run 1500 1` a few times on the stock API build, then the same
