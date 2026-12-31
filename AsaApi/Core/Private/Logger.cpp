@@ -7,7 +7,6 @@
 #include <condition_variable>
 #include <cstdio>
 #include <cstring>
-#include <deque>
 #include <filesystem>
 #include <io.h>
 #include <memory>
@@ -16,6 +15,7 @@
 #include <system_error>
 #include <thread>
 #include <utility>
+#include <vector>
 
 #include <fmt/chrono.h>
 #include <spdlog/details/os.h>
@@ -333,8 +333,9 @@ namespace AsaApi::Logging
 		bool console_available_ = false;
 		std::mutex queue_mutex_;
 		std::condition_variable_any queue_ready_;
-		std::deque<std::pair<Level, std::string>> queue_;
-		std::deque<std::pair<Level, std::string>> batch_;
+		// The worker swaps and clears whole batches. Retain the storage for the next burst.
+		std::vector<std::pair<Level, std::string>> queue_;
+		std::vector<std::pair<Level, std::string>> batch_;
 		size_t dropped_ = 0;
 		std::jthread console_worker_;
 	};
