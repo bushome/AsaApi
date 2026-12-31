@@ -111,6 +111,7 @@
     <ClInclude Include="Core\Private\Hooks.h" />
     <ClInclude Include="Core\Private\Logger\Logger.h" />
     <ClInclude Include="Core\Private\Logger\LegacyLogBridge.h" />
+    <ClInclude Include="Core\Public\Logger\SharedLog.h" />
     <ClInclude Include="Core\Private\ScopedHandle.h" />
     <ClInclude Include="Core\Private\IBaseApi.h" />
     <ClInclude Include="Core\Private\Offsets.h" />

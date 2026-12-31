@@ -12,18 +12,21 @@
 #include <fmt/chrono.h>
 #include <spdlog/details/file_helper.h>
 #include <spdlog/details/os.h>
+#include <spdlog/pattern_formatter.h>
 #include <spdlog/sinks/base_sink.h>
 #include <spdlog/sinks/rotating_file_sink.h>
 #include <spdlog/sinks/wincolor_sink.h>
 
 #include "ApiConfig.h"
 #include "Logger/LegacyLogBridge.h"
+#include "Logger/SharedLog.h"
 
 namespace AsaApi::Logging
 {
 	namespace
 	{
 		using Level = spdlog::level::level_enum;
+		constexpr char LogPattern[] = "%D %R [%n][%l] %v";
 
 		std::string LogPath()
 		{
@@ -162,6 +165,32 @@ namespace AsaApi::Logging
 		void WriteFile(const spdlog::memory_buf_t& line) { file_.Write(line); }
 		void FlushFile() { file_.Flush(); }
 
+		void WriteFormatted(Level level, const spdlog::memory_buf_t& line)
+		{
+			try
+			{
+				WriteConsole(level, {line.data(), line.size()});
+			}
+			catch (...)
+			{
+				OutputDebugStringA("AsaApi: console log write failed.\n");
+			}
+			WriteFile(line);
+		}
+
+		void WriteMessage(Level level, spdlog::string_view_t plugin_name, spdlog::string_view_t text)
+		{
+			const spdlog::details::log_msg msg(plugin_name, level, text);
+			spdlog::memory_buf_t line;
+			{
+				std::lock_guard lock(formatter_mutex_);
+				formatter_.format(msg, line);
+			}
+			WriteFormatted(level, line);
+			if (level >= spdlog::level::info)
+				FlushFile();
+		}
+
 	private:
 		static constexpr size_t MaxQueuedLines = 50000;
 
@@ -203,6 +232,8 @@ namespace AsaApi::Logging
 		}
 
 		RotatingFile file_{LogPath()};
+		std::mutex formatter_mutex_;
+		spdlog::pattern_formatter formatter_{LogPattern};
 		spdlog::sinks::wincolor_stdout_sink_mt console_;
 		bool console_available_ = false;
 		std::mutex queue_mutex_;
@@ -265,15 +296,7 @@ namespace AsaApi::Logging
 		{
 			spdlog::memory_buf_t line;
 			formatter_->format(msg, line);
-			try
-			{
-				writer_.WriteConsole(msg.level, {line.data(), line.size()});
-			}
-			catch (...)
-			{
-				OutputDebugStringA("AsaApi: console log write failed.\n");
-			}
-			writer_.WriteFile(line);
+			writer_.WriteFormatted(msg.level, line);
 		}
 
 		void flush_() override { writer_.FlushFile(); }
@@ -286,6 +309,28 @@ void Log::Init(const std::string& plugin_name)
 {
 	auto sink = std::make_shared<AsaApi::Logging::CoreSink>(AsaApi::Logging::GetWriter());
 	logger_ = std::make_shared<spdlog::logger>(plugin_name, std::move(sink));
-	logger_->set_pattern("%D %R [%n][%l] %v");
+	logger_->set_pattern(AsaApi::Logging::LogPattern);
 	logger_->flush_on(spdlog::level::info);
+}
+
+extern "C" std::uint32_t __cdecl AsaApiLogMessage(std::uint32_t level,
+	const char* plugin_name, std::uint32_t plugin_name_length,
+	const char* text, std::uint32_t text_length) noexcept
+{
+	constexpr std::array levels{spdlog::level::trace, spdlog::level::debug, spdlog::level::info,
+		spdlog::level::warn, spdlog::level::err, spdlog::level::critical};
+	if (level >= levels.size() || !plugin_name || plugin_name_length == 0 || (!text && text_length != 0))
+		return 0;
+
+	try
+	{
+		AsaApi::Logging::GetWriter().WriteMessage(levels[level], {plugin_name, plugin_name_length},
+			{text ? text : "", text_length});
+		return 1;
+	}
+	catch (...)
+	{
+		OutputDebugStringA("AsaApi: shared log write failed.\n");
+		return 0;
+	}
 }

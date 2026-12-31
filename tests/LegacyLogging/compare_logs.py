@@ -33,8 +33,14 @@ def run(probe, dll, directory, mode, async_console):
         (directory / "probe.log").write_bytes(b"F" * (1024 * 1024))
     (directory / "config.json").write_text(json.dumps({"settings": settings}), encoding="ascii")
 
+    launch = {}
+    if mode == "shared-console":
+        startup = subprocess.STARTUPINFO()
+        startup.dwFlags = subprocess.STARTF_USESHOWWINDOW
+        startup.wShowWindow = subprocess.SW_HIDE
+        launch = {"startupinfo": startup, "creationflags": subprocess.CREATE_NEW_CONSOLE}
     result = subprocess.run(
-        [directory / "Probe.exe", mode], cwd=directory, capture_output=True, timeout=30
+        [directory / "Probe.exe", mode], cwd=directory, capture_output=True, timeout=30, **launch
     )
     require(result.returncode == 0, f"{directory.name} exited {result.returncode}: {result.stderr!r}")
     logs = sorted(directory.rglob("*.log"))
@@ -79,11 +85,41 @@ def normalized_basic(log):
     return other_lines, thread_lines
 
 
+def verify_shared(log):
+    require(log.endswith(b"\r\n"), "Shared log is missing its final CRLF")
+    prefix = b"[SharedProbe]"
+    thread_lines = [[] for _ in range(4)]
+    other_lines = []
+    for line in log[:-2].split(b"\r\n"):
+        match = THREAD_LINE.search(line)
+        if match:
+            thread, index = map(int, match.groups())
+            require(line.startswith(prefix + b"[info] "), "Shared thread line prefix or severity changed")
+            thread_lines[thread].append(index)
+        else:
+            other_lines.append(line)
+    expected = [
+        prefix + b"[trace] trace-before-info",
+        prefix + b"[debug] debug-before-info",
+        prefix + b"[info] info-with-{braces}",
+        prefix + b"[warning] warning",
+        prefix + b"[error] error",
+        prefix + b"[critical] critical",
+        b"[UTF8][info] a\0\xc3\xa9",
+        prefix + b"[info] ",
+        prefix + b"[info] " + b"L" * 40_000,
+        prefix + b"[debug] normal-exit-flush",
+    ]
+    require(other_lines == expected, "Shared log text, byte lengths, or levels changed")
+    require(all(lines == list(range(125)) for lines in thread_lines), "Shared log lost or reordered thread lines")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("probe", type=Path)
     parser.add_argument("v33_dll", type=Path)
     parser.add_argument("candidate_dll", type=Path)
+    parser.add_argument("--shared-probe", type=Path, help="Executable linked against the new shared log export")
     args = parser.parse_args()
 
     with tempfile.TemporaryDirectory(prefix="asaapi-legacy-log-") as scratch:
@@ -102,6 +138,14 @@ def main():
         require(logs["probe.log"] == expected, "Recovery output differs")
         require(logs["probe.1.log"] == b"F" * (1024 * 1024), "Rotation failure lost the previous log")
         print("PASS rotation failure containment and recovery")
+
+        if args.shared_probe:
+            for async_console in (True, False):
+                logs = run(args.shared_probe, args.candidate_dll, root / f"shared-{async_console}", "shared", async_console)
+                verify_shared(logs["probe.log"])
+                print(f"PASS new shared log entry point, AsyncConsoleLog={async_console}")
+                run(args.shared_probe, args.candidate_dll, root / f"shared-console-{async_console}", "shared-console", async_console)
+                print(f"PASS new shared log console output and info color, AsyncConsoleLog={async_console}")
 
 
 if __name__ == "__main__":

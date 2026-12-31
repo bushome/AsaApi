@@ -2180,6 +2180,9 @@
     <ClInclude Include="Core\Private\Logger\LegacyLogBridge.h">
       <Filter>Source Files\Core\Private</Filter>
     </ClInclude>
+    <ClInclude Include="Core\Public\Logger\SharedLog.h">
+      <Filter>Source Files\Core\Public</Filter>
+    </ClInclude>
     <ClInclude Include="Core\Private\ScopedHandle.h">
       <Filter>Source Files\Core\Private</Filter>
     </ClInclude>
