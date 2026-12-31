@@ -20,7 +20,7 @@ def require(condition, message):
         raise RuntimeError(message)
 
 
-def run(probe, dll, directory, mode, async_console):
+def run(probe, dll, directory, mode, async_console, existing_log=None):
     directory.mkdir()
     shutil.copy2(probe, directory / "Probe.exe")
     shutil.copy2(dll, directory / "AsaApi.dll")
@@ -31,6 +31,8 @@ def run(probe, dll, directory, mode, async_console):
         settings["StaticLogPath"] = "probe.log"
     if mode == "rotation-failure":
         (directory / "probe.log").write_bytes(b"F" * (1024 * 1024))
+    elif existing_log is not None:
+        (directory / "probe.log").write_bytes(existing_log)
     (directory / "config.json").write_text(json.dumps({"settings": settings}), encoding="ascii")
 
     launch = {}
@@ -138,6 +140,13 @@ def main():
         require(logs["probe.log"] == expected, "Recovery output differs")
         require(logs["probe.1.log"] == b"F" * (1024 * 1024), "Rotation failure lost the previous log")
         print("PASS rotation failure containment and recovery")
+
+        existing_log = b"Line written before the current process started\r\n"
+        logs = run(args.probe, args.candidate_dll, root / "candidate-existing-log", "basic", False, existing_log)
+        contents = logs["probe.log"]
+        require(contents.startswith(existing_log), "Opening an existing log lost its previous contents")
+        normalized_basic(contents[len(existing_log):])
+        print("PASS appending to an existing log")
 
         if args.shared_probe:
             for async_console in (True, False):

@@ -1,16 +1,20 @@
 #include "Logger/Logger.h"
 
 #include <array>
+#include <cerrno>
+#include <chrono>
 #include <condition_variable>
+#include <cstdio>
 #include <deque>
 #include <filesystem>
+#include <memory>
 #include <mutex>
+#include <share.h>
 #include <system_error>
 #include <thread>
 #include <utility>
 
 #include <fmt/chrono.h>
-#include <spdlog/details/file_helper.h>
 #include <spdlog/details/os.h>
 #include <spdlog/pattern_formatter.h>
 #include <spdlog/sinks/base_sink.h>
@@ -66,49 +70,78 @@ namespace AsaApi::Logging
 				Open();
 			}
 
-			void Write(const spdlog::memory_buf_t& line)
+			void Write(std::string_view line)
 			{
 				std::lock_guard lock(mutex_);
-				if (!open_)
+				if (!file_)
 					Open();
 				if (size_ + line.size() > 1024 * 1024)
 					Rotate();
-				file_.write(line);
+				if (!spdlog::details::os::fwrite_bytes(line.data(), line.size(), file_.get()))
+				{
+					const int error = errno;
+					spdlog::throw_spdlog_ex("Failed writing log file " + paths_[0].string(), error);
+				}
 				size_ += line.size();
 			}
 
 			void Flush()
 			{
 				std::lock_guard lock(mutex_);
-				if (open_)
-					file_.flush();
+				if (file_)
+					FlushOpenFile();
 			}
 
 		private:
-			void Open()
+			void Open(const char* mode = "ab")
 			{
-				file_.open(paths_[0].string());
-				size_ = file_.size();
-				open_ = true;
+				const std::string path = paths_[0].string();
+				const auto directory = spdlog::details::os::dir_name(path);
+				int last_error = 0;
+				for (int attempt = 0; attempt < 5; ++attempt)
+				{
+					spdlog::details::os::create_dir(directory);
+					// Match v3.3's single writer, with the file still open to log readers.
+					if (auto* stream = _fsopen(path.c_str(), mode, _SH_DENYWR))
+					{
+						decltype(file_) opened(stream, std::fclose);
+						size_ = spdlog::details::os::filesize(opened.get());
+						file_ = std::move(opened);
+						return;
+					}
+					last_error = errno;
+					std::this_thread::sleep_for(std::chrono::milliseconds(10));
+				}
+				spdlog::throw_spdlog_ex("Failed opening log file " + path, last_error);
+			}
+
+			void FlushOpenFile()
+			{
+				if (std::fflush(file_.get()) != 0)
+				{
+					const int error = errno;
+					spdlog::throw_spdlog_ex("Failed flushing log file " + paths_[0].string(), error);
+				}
 			}
 
 			void Rotate()
 			{
-				file_.close();
-				open_ = false;
+				FlushOpenFile();
+				file_.reset();
 				for (size_t i = paths_.size() - 1; i > 0; --i)
 				{
 					if (std::filesystem::is_regular_file(paths_[i - 1]))
 						std::filesystem::rename(paths_[i - 1], paths_[i]);
 				}
-				Open();
+				// Append mode makes UCRT seek to EOF on each write. This file is new,
+				// so write sequentially and fail safely if the path already exists.
+				Open("wbx");
 			}
 
 			std::array<std::filesystem::path, 6> paths_;
-			spdlog::details::file_helper file_;
+			std::unique_ptr<std::FILE, decltype(&std::fclose)> file_{nullptr, std::fclose};
 			std::mutex mutex_;
 			size_t size_ = 0;
-			bool open_ = false;
 		};
 	}
 
@@ -162,7 +195,7 @@ namespace AsaApi::Logging
 				queue_ready_.notify_one();
 		}
 
-		void WriteFile(const spdlog::memory_buf_t& line) { file_.Write(line); }
+		void WriteFile(std::string_view line) { file_.Write(line); }
 		void FlushFile() { file_.Flush(); }
 
 		void WriteFormatted(Level level, const spdlog::memory_buf_t& line)
@@ -175,7 +208,7 @@ namespace AsaApi::Logging
 			{
 				OutputDebugStringA("AsaApi: console log write failed.\n");
 			}
-			WriteFile(line);
+			WriteFile({line.data(), line.size()});
 		}
 
 		void WriteMessage(Level level, spdlog::string_view_t plugin_name, spdlog::string_view_t text)
@@ -269,9 +302,7 @@ namespace AsaApi::Logging
 	{
 		if (destination == Destination::File)
 		{
-			spdlog::memory_buf_t buffer;
-			buffer.append(line.data(), line.data() + line.size());
-			writer.WriteFile(buffer);
+			writer.WriteFile(line);
 			return;
 		}
 		// The seven legacy levels are in this order. Keep the mapping independent of the new enum values.
