@@ -1,11 +1,9 @@
-# The bundled logging library (spdlog 0.16.2 / fmt 4.1.0)
+# Logging backend and plugin compatibility
 
-**Category:** known limitation
+The core DLL uses spdlog 1.17.0 with external fmt 12.2.1. The vcpkg manifest builds both statically into the DLL. The plugin SDK still includes the v3.3 headers in `Core/Public/Logger`.
 
-The API bundles spdlog 0.16.2 and fmt 4.1.0, both from 2017, in `Core/Public/Logger`. They can't be updated in this repository on their own: the API hands its spdlog log sinks to every plugin's logger (`GetLogSinks()`), so the spdlog version is part of the interface between the API and plugins. A plugin built against different spdlog headers than the API it runs on would break. Updating means a new API version and every plugin rebuilt against the new headers at the same time, including closed-source plugins.
+An existing plugin formats its own message and calls the sink from `GetLogSinks()`. One source file uses the original sink and message declarations to forward the finished bytes, severity and flush calls to the shared writer. `AsaApi.def` preserves the v3.3 import name. The adapter reads the legacy fmt buffer without compiling the old fmt implementation.
 
-Two smaller improvements wait on the same kind of change, because they touch public headers that plugins compile against: caching resolved offsets at each call site, and dropping a DLL name lookup made for every message.
+The writer keeps the per-plugin console and file sink filters, `AsyncConsoleLog`, the console queue limit and drop warning, `StaticLogPath`, and the dated default file name. File writes and flushes stay on the caller's thread. The file rotates at 1 MB with five backups, and a failed rotation leaves the active log intact for the next attempt.
 
-The measured cost of logging was the console write, which this fork already moves off the game thread without a rebuild: see [Console log lines written on a background thread](async-console-log.md).
-
-The bundled versions stay as they are in this repository.
+The post-link check compares the export names with the published v3.3 DLL. The [legacy logging probe](../../tests/LegacyLogging/README.md) uses the original SDK and import library and compares the file output of both DLLs. Compatibility with the installed plugin set and performance are verified separately on the test server.

@@ -168,7 +168,7 @@ namespace Cache
 
 			for (const auto& pair : sortedVec)
 			{
-				std::string data(asaapi_legacy_fmt::format("{}\n", pair.first));
+				std::string data(fmt::format("{}\n", pair.first));
 				file.write(data.data(), data.size());
 			}
 			file.close();

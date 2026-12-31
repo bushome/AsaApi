@@ -100,6 +100,7 @@ def main():
         logs = run(args.probe, args.candidate_dll, root / "candidate-failure", "rotation-failure", False)
         expected = PREFIX + b"[info] file recovered after rotation failure\r\n"
         require(logs["probe.log"] == expected, "Recovery output differs")
+        require(logs["probe.1.log"] == b"F" * (1024 * 1024), "Rotation failure lost the previous log")
         print("PASS rotation failure containment and recovery")
 
 

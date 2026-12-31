@@ -65,7 +65,7 @@ Each change has its own page in [docs/changes](docs/changes/README.md) with the 
 
 ### Known limitation
 
-- The bundled spdlog 0.16.2 / fmt 4.1.0 can't be updated without rebuilding every plugin at the same time, so they stay as they are in this repository. [Details](docs/changes/logging-library.md)
+- The core DLL uses spdlog 1.17.0 and fmt 12.2.1. Its logging adapter preserves the v3.3 sink interface for existing plugins. [Details](docs/changes/logging-library.md)
 
 ## Testing
 

@@ -1,38 +1,129 @@
 #include "Logger/Logger.h"
 
+#include <array>
 #include <condition_variable>
 #include <deque>
-#include <memory>
+#include <filesystem>
 #include <mutex>
-#include <string_view>
 #include <system_error>
 #include <thread>
 #include <utility>
 
+#include <fmt/chrono.h>
+#include <spdlog/details/file_helper.h>
+#include <spdlog/details/os.h>
+#include <spdlog/sinks/base_sink.h>
+#include <spdlog/sinks/rotating_file_sink.h>
+#include <spdlog/sinks/wincolor_sink.h>
+
 #include "ApiConfig.h"
+#include "Logger/LegacyLogBridge.h"
 
-namespace
+namespace AsaApi::Logging
 {
-	namespace legacy = asaapi_legacy_spdlog;
-	using Level = legacy::level::level_enum;
-
-	enum class Destination { Console, File };
-
-	std::string LogPath()
+	namespace
 	{
-		std::string path = AsaApi::Config::Value(AsaApi::Config::Settings(), "StaticLogPath", "");
-		if (!path.empty())
-			return path;
+		using Level = spdlog::level::level_enum;
 
-		return legacy::sinks::default_daily_file_name_calculator::calc_filename(
-			AsaApi::Tools::GetCurrentDir() + "/logs/ArkApi_" + std::to_string(GetCurrentProcessId()) + ".log");
+		std::string LogPath()
+		{
+			std::string path = Config::Value(Config::Settings(), "StaticLogPath", "");
+			if (!path.empty())
+				return path;
+
+			return fmt::format("{}/logs/ArkApi_{}_{:%Y-%m-%d_%H-%M}.log", Tools::GetCurrentDir(),
+				GetCurrentProcessId(), spdlog::details::os::localtime());
+		}
+
+		class PreformattedConsole final : public spdlog::formatter
+		{
+		public:
+			void format(const spdlog::details::log_msg& msg, spdlog::memory_buf_t& output) override
+			{
+				msg.color_range_start = output.size();
+				output.append(msg.payload.begin(), msg.payload.end());
+				msg.color_range_end = output.size();
+			}
+
+			std::unique_ptr<spdlog::formatter> clone() const override
+			{
+				return std::make_unique<PreformattedConsole>();
+			}
+		};
+
+		// Use spdlog for file I/O and rotation names. A failed rename leaves the active log
+		// intact so the next write can retry without losing its previous contents.
+		class RotatingFile
+		{
+		public:
+			explicit RotatingFile(const std::string& path)
+			{
+				for (size_t i = 0; i < paths_.size(); ++i)
+					paths_[i] = spdlog::sinks::rotating_file_sink_mt::calc_filename(path, i);
+				Open();
+			}
+
+			void Write(const spdlog::memory_buf_t& line)
+			{
+				std::lock_guard lock(mutex_);
+				if (!open_)
+					Open();
+				if (size_ + line.size() > 1024 * 1024)
+					Rotate();
+				file_.write(line);
+				size_ += line.size();
+			}
+
+			void Flush()
+			{
+				std::lock_guard lock(mutex_);
+				if (open_)
+					file_.flush();
+			}
+
+		private:
+			void Open()
+			{
+				file_.open(paths_[0].string());
+				size_ = file_.size();
+				open_ = true;
+			}
+
+			void Rotate()
+			{
+				file_.close();
+				open_ = false;
+				for (size_t i = paths_.size() - 1; i > 0; --i)
+				{
+					if (std::filesystem::is_regular_file(paths_[i - 1]))
+						std::filesystem::rename(paths_[i - 1], paths_[i]);
+				}
+				Open();
+			}
+
+			std::array<std::filesystem::path, 6> paths_;
+			spdlog::details::file_helper file_;
+			std::mutex mutex_;
+			size_t size_ = 0;
+			bool open_ = false;
+		};
 	}
 
-	class LogWriter
+	class Writer
 	{
 	public:
+		Writer()
+		{
+			DWORD mode;
+			console_available_ = GetConsoleMode(GetStdHandle(STD_OUTPUT_HANDLE), &mode) != 0;
+			console_.set_formatter(std::make_unique<PreformattedConsole>());
+			console_.set_color(spdlog::level::trace, FOREGROUND_GREEN | FOREGROUND_BLUE);
+		}
+
 		void StartConsoleWorker() noexcept
 		{
+			if (!console_available_)
+				return;
 			try
 			{
 				console_worker_ = std::jthread([this](std::stop_token stop) { DrainConsole(stop); });
@@ -43,14 +134,10 @@ namespace
 			}
 		}
 
-		void Write(Destination destination, Level level, std::string_view line)
+		void WriteConsole(Level level, std::string_view line)
 		{
-			if (destination == Destination::File)
-			{
-				file_.write(line.data(), line.size());
+			if (!console_available_)
 				return;
-			}
-
 			if (!console_worker_.joinable())
 			{
 				WriteConsoleLine(level, line);
@@ -68,24 +155,22 @@ namespace
 				wake_worker = queue_.empty();
 				queue_.emplace_back(level, line);
 			}
-			// A parked worker only needs a wake when the queue goes from empty to nonempty.
 			if (wake_worker)
 				queue_ready_.notify_one();
 		}
 
-		void Flush(Destination destination)
-		{
-			// The console has nothing to flush. Queued lines are written by the worker.
-			if (destination == Destination::File)
-				file_.flush();
-		}
+		void WriteFile(const spdlog::memory_buf_t& line) { file_.Write(line); }
+		void FlushFile() { file_.Flush(); }
 
 	private:
 		static constexpr size_t MaxQueuedLines = 50000;
 
 		void WriteConsoleLine(Level level, std::string_view line)
 		{
-			console_.write(level, line.data(), line.size());
+			spdlog::details::log_msg msg;
+			msg.level = level;
+			msg.payload = {line.data(), line.size()};
+			console_.log(msg);
 		}
 
 		void DrainConsole(std::stop_token stop) noexcept
@@ -106,8 +191,8 @@ namespace
 					for (const auto& [level, line] : batch_)
 						WriteConsoleLine(level, line);
 					if (dropped != 0)
-						WriteConsoleLine(legacy::level::warn, "[AsaApi][warning] " + std::to_string(dropped)
-							+ " console log lines were dropped because the console could not keep up; the log file has them all\n");
+						WriteConsoleLine(spdlog::level::warn, fmt::format("[AsaApi][warning] {} console log lines "
+							"were dropped because the console could not keep up; the log file has them all\n", dropped));
 				}
 				catch (...)
 				{
@@ -117,8 +202,9 @@ namespace
 			}
 		}
 
-		legacy::sinks::rotating_file_sink_mt file_{LogPath(), 1024 * 1024, 5};
-		legacy::sinks::wincolor_stdout_sink_mt console_;
+		RotatingFile file_{LogPath()};
+		spdlog::sinks::wincolor_stdout_sink_mt console_;
+		bool console_available_ = false;
 		std::mutex queue_mutex_;
 		std::condition_variable_any queue_ready_;
 		std::deque<std::pair<Level, std::string>> queue_;
@@ -127,67 +213,79 @@ namespace
 		std::jthread console_worker_;
 	};
 
-	class LegacySink final : public legacy::sinks::sink
+	Writer& GetWriter()
+	{
+		static Writer* const writer = []
+		{
+			auto writer = std::make_unique<Writer>();
+			const bool async_console = Config::Value(Config::Settings(), "AsyncConsoleLog", true);
+			// Sinks and console work can outlive plugin unload. Keep the writer and DLL
+			// for the process lifetime so loader detach never waits for logging I/O.
+			HMODULE module = nullptr;
+			if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
+				reinterpret_cast<LPCWSTR>(&GetWriter), &module))
+			{
+				throw std::system_error(static_cast<int>(GetLastError()), std::system_category(), "Pin AsaApi logging module");
+			}
+			if (async_console)
+				writer->StartConsoleWorker();
+			return writer.release();
+		}();
+		return *writer;
+	}
+
+	void WriteLegacyLine(Writer& writer, Destination destination, int level, std::string_view line)
+	{
+		if (destination == Destination::File)
+		{
+			spdlog::memory_buf_t buffer;
+			buffer.append(line.data(), line.data() + line.size());
+			writer.WriteFile(buffer);
+			return;
+		}
+		// The seven legacy levels are in this order. Keep the mapping independent of the new enum values.
+		constexpr std::array levels{spdlog::level::trace, spdlog::level::debug, spdlog::level::info,
+			spdlog::level::warn, spdlog::level::err, spdlog::level::critical, spdlog::level::off};
+		const auto index = static_cast<size_t>(level);
+		writer.WriteConsole(index < levels.size() ? levels[index] : spdlog::level::off, line);
+	}
+
+	void FlushLegacyFile(Writer& writer)
+	{
+		writer.FlushFile();
+	}
+
+	class CoreSink final : public spdlog::sinks::base_sink<std::mutex>
 	{
 	public:
-		LegacySink(LogWriter& writer, Destination destination) : writer_(writer), destination_(destination) {}
-
-		void log(const legacy::details::log_msg& msg) noexcept override
-		{
-			try
-			{
-				writer_.Write(destination_, msg.level, {msg.formatted.data(), msg.formatted.size()});
-			}
-			catch (...)
-			{
-				OutputDebugStringA("AsaApi: log sink write failed.\n");
-			}
-		}
-
-		void flush() noexcept override
-		{
-			try
-			{
-				writer_.Flush(destination_);
-			}
-			catch (...)
-			{
-				OutputDebugStringA("AsaApi: log sink flush failed.\n");
-			}
-		}
+		explicit CoreSink(Writer& writer) : writer_(writer) {}
 
 	private:
-		LogWriter& writer_;
-		Destination destination_;
-	};
+		void sink_it_(const spdlog::details::log_msg& msg) override
+		{
+			spdlog::memory_buf_t line;
+			formatter_->format(msg, line);
+			try
+			{
+				writer_.WriteConsole(msg.level, {line.data(), line.size()});
+			}
+			catch (...)
+			{
+				OutputDebugStringA("AsaApi: console log write failed.\n");
+			}
+			writer_.WriteFile(line);
+		}
 
-	struct LogState
-	{
-		LogWriter writer;
-		std::vector<legacy::sink_ptr> sinks{
-			std::make_shared<LegacySink>(writer, Destination::Console),
-			std::make_shared<LegacySink>(writer, Destination::File)
-		};
+		void flush_() override { writer_.FlushFile(); }
+
+		Writer& writer_;
 	};
 }
 
-std::vector<asaapi_legacy_spdlog::sink_ptr>& APIENTRY GetLogSinks()
+void Log::Init(const std::string& plugin_name)
 {
-	static LogState* const state = []
-	{
-		auto state = std::make_unique<LogState>();
-		const bool async_console = AsaApi::Config::Value(AsaApi::Config::Settings(), "AsyncConsoleLog", true);
-		// Plugins hold the sinks and the worker can still have console work in flight. Keep the
-		// DLL and writer alive for the process lifetime so detach cannot wait on either I/O path.
-		HMODULE module = nullptr;
-		if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
-			reinterpret_cast<LPCWSTR>(&GetLogSinks), &module))
-		{
-			throw std::system_error(static_cast<int>(GetLastError()), std::system_category(), "Pin AsaApi logging module");
-		}
-		if (async_console)
-			state->writer.StartConsoleWorker();
-		return state.release();
-	}();
-	return state->sinks;
+	auto sink = std::make_shared<AsaApi::Logging::CoreSink>(AsaApi::Logging::GetWriter());
+	logger_ = std::make_shared<spdlog::logger>(plugin_name, std::move(sink));
+	logger_->set_pattern("%D %R [%n][%l] %v");
+	logger_->flush_on(spdlog::level::info);
 }

@@ -6,6 +6,9 @@
       "name": "fmt"
     },
     {
+      "name": "spdlog"
+    },
+    {
       "name": "openssl"
     },
     {
