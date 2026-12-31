@@ -12,10 +12,12 @@ LogBench.Run            500 lines x 3 rounds per logger
 LogBench.Run 1000 5     lines (1-5000) and rounds (1-10), lines x rounds at most 10000
 ```
 
-Each round writes the lines through six loggers on the calling thread (the game thread for RCON) and times each call:
-`null` (formatting only), `console` (API console sink), `file` (API log file, no flush), `file+flush` (flushed every
+Each logger receives the same number of timed calls per round on the calling thread (the game thread for RCON).
+The table includes `null` (formatting only), `console` (API console sink), `file` (API log file, no flush), `file+flush` (flushed every
 line), `plugin` (what every plugin's `Log::GetLog()` does: console + file, flushed every line) and `async` (spdlog's
-async logger on the same sinks: time to queue the line). The table goes to the RCON reply and to the API log, with
+async logger on the same sinks, measuring the time to queue the line). The async workload starts after all synchronous
+rounds, so its worker cannot write to their shared file during a synchronous sample. Older builds ran `async` at the
+end of every round. The table goes to the RCON reply and to the API log, with
 whether a console window was attached. The bench writes its lines to the API log too, so a long run can rotate
 older log files out (1 MB x 5).
 
@@ -41,6 +43,8 @@ LogBench.Run filesplit 5000 2
 ```
 
 Capture each full reply with the console minimized. The report identifies the slowest write, flush and combined pair with both timings and the round and line number. The `write` phase includes any rotation work. In the active log and rotated backups, look for `[LogBench.filesplit][info] bench <run ID> round <round> line <line>` using the run ID from the reply. A reported slow line at the start of a new log identifies the call associated with rotation. The legacy sink returns no write status, so the logs are also the check that the lines were written.
+
+Run `LogBench.Run filepair 1500 3` to measure the cost of the complete legacy logger call alongside the split timings. It adds a `logger` row that includes message formatting and writes an equivalent record to the same file sink. Both paths use the same payload and equal-length prefixes, and alternate call order. Compare `logger` with `total` within the reply. Each pair writes two records, under `[LogBench.filewhole]` and `[LogBench.filesplit]` with matching run, round and line numbers.
 
 ## Comparing two builds
 

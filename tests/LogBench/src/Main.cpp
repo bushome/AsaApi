@@ -2,18 +2,17 @@
 // Test servers only. Not published; it exists to put numbers in the spdlog/fmt update discussion.
 //
 // LogBench.Run [lines] [rounds]  (RCON, or the admin console)
-// Each round writes `lines` lines through six loggers, one after another, on the thread that ran the command
-// (the game thread for RCON and console commands), and times every call:
+// Each logger gets `lines` calls per round on the command thread (the game thread for RCON and console commands):
 //   null       formatting and logger overhead only (sink discards the line)
 //   console    the API's console sink only
 //   file       the API's log file sink only, no flush
 //   file+flush the API's log file sink, flushed after every line (the plugin default policy)
 //   plugin     the logger every plugin gets from Log::Get().Init(): console + file, flushed after every line
 //   async      the same two sinks behind spdlog's async logger (0.16 has one): the time to queue the line
-// The async logger is created before the first round and destroyed after the last; the time its destructor
-// spends writing what is still queued is reported separately as "async teardown".
+// The async logger starts after all synchronous rounds. Its final drain and join are timed separately.
 // LogBench.Run compare [lines] [rounds] alternates paired legacy and shared API writes.
 // LogBench.Run filesplit [lines] [rounds] times the write and flush of each file sink call separately.
+// LogBench.Run filepair [lines] [rounds] pairs those calls with the full logger using matching payloads.
 
 #include "API/ARK/Ark.h"
 #include "Logger/SharedLog.h"
@@ -27,6 +26,7 @@
 #include <optional>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace
@@ -206,7 +206,8 @@ namespace
 			+ " rounds per logger, timed on the calling thread. " + ConsoleDescription() + "\n";
 		AppendTimingTable(text, scenarios, lines, "logger");
 		if (teardown_ms)
-			text += "async teardown (writing what was still queued, then joining its thread): " + Fixed(*teardown_ms, 1) + " ms";
+			text += "async teardown (writing what was still queued, then joining its thread): " + Fixed(*teardown_ms, 1)
+				+ " ms\nThe async workload starts after all synchronous rounds.";
 		else
 			text += "Identical preformatted info lines, alternating call order. Per-round totals sum the timed calls.";
 		return text;
@@ -239,48 +240,66 @@ namespace
 		int line = 0;
 		LONGLONG write = -1;
 		LONGLONG flush = -1;
+		LONGLONG logger = -1;
 
 		LONGLONG Total() const { return write + flush; }
 	};
 
-	std::string RunFileSplit(int lines, int rounds)
+	std::string RunFileSplit(int lines, int rounds, bool pair_with_logger = false)
 	{
 		const auto& file = GetLogSinks().at(1);
 		const auto run_id = Now();
 		const std::string logger_name = "LogBench.filesplit";
+		// Keep the file prefixes the same length and distinguish the two writes in rotated logs.
+		const auto logger = pair_with_logger ? MakeLogger("LogBench.filewhole", {file}, true) : nullptr;
+		constexpr char payload[] = "bench {} round {} line {} player {} value {:.2f} note {}";
+		constexpr char player[] = "SomePlayerName";
+		constexpr char note[] = "the quick brown fox jumps over the lazy dog";
 		spdlog::pattern_formatter formatter(kPattern);
 		const auto measure = [&](int round, int line)
 		{
+			const double value = 3.14159 * line;
 			spdlog::details::log_msg msg(&logger_name, spdlog::level::info);
-			msg.raw.write("bench {} round {} line {} player {} value {:.2f} note {}", run_id, round, line,
-				"SomePlayerName", 3.14159 * line, "the quick brown fox jumps over the lazy dog");
+			msg.raw.write(payload, run_id, round, line, player, value, note);
 			formatter.format(msg);
+			const auto measure_logger = [&]
+			{
+				const auto start = Now();
+				logger->info(payload, run_id, round, line, player, value, note);
+				return Now() - start;
+			};
+			const bool logger_first = pair_with_logger && (round + line) % 2 == 0;
+			auto logger_ticks = logger_first ? measure_logger() : -1;
 			const auto start = Now();
 			file->log(msg);
 			const auto after_write = Now();
 			file->flush();
 			const auto end = Now();
-			return FileSample{round, line, after_write - start, end - after_write};
+			if (pair_with_logger && !logger_first)
+				logger_ticks = measure_logger();
+			return FileSample{round, line, after_write - start, end - after_write, logger_ticks};
 		};
 
 		for (int line = 0; line < 20; ++line)
 			measure(0, line);
 
 		std::vector<Scenario> rows{{"write", nullptr}, {"flush", nullptr}, {"total", nullptr}};
+		if (pair_with_logger)
+			rows.push_back({"logger", nullptr});
 		for (auto& row : rows)
 		{
 			row.samples_us.reserve(static_cast<size_t>(lines) * rounds);
 			row.round_ms.reserve(rounds);
 		}
-		FileSample slowest_write, slowest_flush, slowest_total;
+		FileSample slowest_write, slowest_flush, slowest_total, slowest_logger;
 		for (int round = 1; round <= rounds; ++round)
 		{
-			std::array<LONGLONG, 3> round_ticks{};
+			std::array<LONGLONG, 4> round_ticks{};
 			for (int line = 0; line < lines; ++line)
 			{
 				const auto sample = measure(round, line);
-				const std::array ticks{sample.write, sample.flush, sample.Total()};
-				for (size_t i = 0; i < ticks.size(); ++i)
+				const std::array ticks{sample.write, sample.flush, sample.Total(), sample.logger};
+				for (size_t i = 0; i < rows.size(); ++i)
 				{
 					rows[i].samples_us.push_back(TicksToMicroseconds(ticks[i]));
 					round_ticks[i] += ticks[i];
@@ -291,13 +310,15 @@ namespace
 					slowest_flush = sample;
 				if (sample.Total() > slowest_total.Total())
 					slowest_total = sample;
+				if (sample.logger > slowest_logger.logger)
+					slowest_logger = sample;
 			}
-			for (size_t i = 0; i < round_ticks.size(); ++i)
+			for (size_t i = 0; i < rows.size(); ++i)
 				rows[i].round_ms.push_back(TicksToMicroseconds(round_ticks[i]) / 1000.0);
 		}
 
-		std::string text = fmt::format("LogBench filesplit run {}: {} lines x {} rounds, timed on the calling thread. {}\n",
-			run_id, lines, rounds, ConsoleDescription());
+		std::string text = fmt::format("LogBench {} run {}: {} lines x {} rounds, timed on the calling thread. {}\n",
+			pair_with_logger ? "filepair" : "filesplit", run_id, lines, rounds, ConsoleDescription());
 		AppendTimingTable(text, rows, lines, "phase");
 		const auto append_slowest = [&](const char* label, const FileSample& sample)
 		{
@@ -307,7 +328,15 @@ namespace
 		append_slowest("write", slowest_write);
 		append_slowest("flush", slowest_flush);
 		append_slowest("total", slowest_total);
-		text += "Search [LogBench.filesplit] with the run ID, round and line. Write may rotate the log.";
+		if (pair_with_logger)
+		{
+			text += fmt::format("Slowest logger at round {} line {}: {:.2f} us\n",
+				slowest_logger.round, slowest_logger.line, TicksToMicroseconds(slowest_logger.logger));
+			text += "Logger includes formatting and alternates with the split pair. Match [LogBench.filewhole] or "
+				"[LogBench.filesplit] by run ID, round and line.";
+		}
+		else
+			text += "Search [LogBench.filesplit] with the run ID, round and line. Write may rotate the log.";
 		return text;
 	}
 
@@ -324,12 +353,6 @@ namespace
 		scenarios.push_back({ "file+flush", MakeLogger("LogBench.fileflush", { api_sinks[1] }, true) });
 		scenarios.push_back({ "plugin", Log::GetLog() });
 
-		auto async = std::make_shared<spdlog::async_logger>("LogBench.async", api_sinks.begin(), api_sinks.end(), 8192,
-			spdlog::async_overflow_policy::block_retry, nullptr, std::chrono::milliseconds(1000));
-		async->set_pattern(kPattern);
-		async->flush_on(spdlog::level::off);
-		scenarios.push_back({ "async", async });
-
 		// Warm-up so the first timed line doesn't pay for first-use costs.
 		for (int i = 0; i < 20; ++i)
 			scenarios[0].logger->info("warm-up {}", i);
@@ -338,10 +361,18 @@ namespace
 			for (Scenario& s : scenarios)
 				RunScenario(s, lines, round);
 
+		// Its worker shares the file sink. Finish the synchronous measurements before starting it.
+		auto async = std::make_shared<spdlog::async_logger>("LogBench.async", api_sinks.begin(), api_sinks.end(), 8192,
+			spdlog::async_overflow_policy::block_retry, nullptr, std::chrono::milliseconds(1000));
+		async->set_pattern(kPattern);
+		async->flush_on(spdlog::level::off);
+		auto& async_scenario = scenarios.emplace_back(Scenario{"async", std::move(async)});
+		for (int round = 1; round <= rounds; ++round)
+			RunScenario(async_scenario, lines, round);
+
 		// Release the async logger: its destructor writes what is still queued and joins the worker thread.
-		scenarios.back().logger.reset();
 		const LONGLONG teardown_start = Now();
-		async.reset();
+		async_scenario.logger.reset();
 		const double teardown_ms = TicksToMicroseconds(Now() - teardown_start) / 1000.0;
 		return Report(scenarios, lines, rounds, teardown_ms);
 	}
@@ -353,7 +384,7 @@ namespace
 
 		int lines = kDefaultLines;
 		int rounds = kDefaultRounds;
-		enum class Mode { Standard, Compare, FileSplit };
+		enum class Mode { Standard, Compare, FileSplit, FilePair };
 		Mode mode = Mode::Standard;
 		{
 			TArray<FString> parts;
@@ -365,6 +396,8 @@ namespace
 					mode = Mode::Compare;
 				else if (option == "filesplit")
 					mode = Mode::FileSplit;
+				else if (option == "filepair")
+					mode = Mode::FilePair;
 				const int first_value = mode == Mode::Standard ? 1 : 2;
 				if (parts.IsValidIndex(first_value))
 					lines = std::stoi(parts[first_value].ToString());
@@ -373,7 +406,7 @@ namespace
 			}
 			catch (const std::exception&)
 			{
-				return "LogBench: usage LogBench.Run [compare|filesplit] [lines 1-" + std::to_string(kMaxLines) + "] [rounds 1-" + std::to_string(kMaxRounds) + "]";
+				return "LogBench: usage LogBench.Run [compare|filesplit|filepair] [lines 1-" + std::to_string(kMaxLines) + "] [rounds 1-" + std::to_string(kMaxRounds) + "]";
 			}
 		}
 		if (lines < 1 || lines > kMaxLines || rounds < 1 || rounds > kMaxRounds || lines * rounds > kMaxTotalPerScenario)
@@ -389,6 +422,7 @@ namespace
 			case Mode::Standard: result = RunStandardBench(lines, rounds); break;
 			case Mode::Compare: result = CompareLogPaths(lines, rounds); break;
 			case Mode::FileSplit: result = RunFileSplit(lines, rounds); break;
+			case Mode::FilePair: result = RunFileSplit(lines, rounds, true); break;
 			}
 		}
 		catch (const std::exception& e)
@@ -423,7 +457,7 @@ namespace
 extern "C" __declspec(dllexport) void Plugin_Init()
 {
 	Log::Get().Init(PROJECT_NAME);
-	Log::GetLog()->info("LogBench loaded: run {} [compare|filesplit] [lines] [rounds] over RCON (test servers only)", kCmdRun);
+	Log::GetLog()->info("LogBench loaded: run {} [compare|filesplit|filepair] [lines] [rounds] over RCON (test servers only)", kCmdRun);
 	AsaApi::GetCommands().AddRconCommand(kCmdRun, &RconRun);
 	AsaApi::GetCommands().AddConsoleCommand(kCmdRun, &ConsoleRun);
 }
