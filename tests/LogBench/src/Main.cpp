@@ -13,6 +13,7 @@
 // LogBench.Run compare [lines] [rounds] alternates paired legacy and shared API writes.
 // LogBench.Run filesplit [lines] [rounds] times the write and flush of each file sink call separately.
 // LogBench.Run filepair [lines] [rounds] pairs those calls with the full logger using matching payloads.
+// LogBench.Run filecontext compares the full file logger under three fixed 5000 x 2 workloads.
 
 #include "API/ARK/Ark.h"
 #include "Logger/SharedLog.h"
@@ -37,6 +38,8 @@ namespace
 	constexpr int kMaxLines = 5000;
 	constexpr int kMaxRounds = 10;
 	constexpr int kMaxTotalPerScenario = 10000;
+	constexpr int kFileContextLines = 5000;
+	constexpr int kFileContextRounds = 2;
 	constexpr const char* kPattern = "%D %R [%n][%l] %v";
 	using WriteSharedMessage = decltype(&AsaApiLogMessage);
 
@@ -377,6 +380,57 @@ namespace
 		return Report(scenarios, lines, rounds, teardown_ms);
 	}
 
+	std::string RunFileContext()
+	{
+		const auto& sinks = GetLogSinks();
+		const auto run_id = Now();
+		const auto logger = MakeLogger(fmt::format("LogBench.filecontext.{}", run_id), {sinks.at(1)}, true);
+		Scenario buffered{"file", MakeLogger(fmt::format("LogBench.buffered.{}", run_id), {sinks.at(1)}, false)};
+		Scenario console{"console", MakeLogger(fmt::format("LogBench.console.{}", run_id), {sinks.at(0)}, false)};
+
+		Scenario warmup{"file+flush", logger};
+		RunScenario(warmup, 20, 0);
+		const auto measure = [&](const char* label, int first_round, Scenario* preceding)
+		{
+			Scenario measured{"file+flush", logger};
+			for (int round = first_round; round < first_round + kFileContextRounds; ++round)
+			{
+				if (preceding)
+					RunScenario(*preceding, kFileContextLines, round);
+				RunScenario(measured, kFileContextLines, round);
+			}
+			measured.name = label;
+			return measured;
+		};
+
+		std::vector<Scenario> rows;
+		rows.reserve(3);
+		rows.push_back(measure("alone", 1, nullptr));
+		rows.push_back(measure("buffered", 3, &buffered));
+		// The API can keep console output queued after a burst. Put it last.
+		rows.push_back(measure("console", 5, &console));
+
+		std::string text = fmt::format("LogBench filecontext run {}: {} lines x {} rounds per condition. {}\n",
+			run_id, kFileContextLines, kFileContextRounds, ConsoleDescription());
+		AppendTimingTable(text, rows, kFileContextLines, "condition");
+		for (size_t i = 0; i < rows.size(); ++i)
+		{
+			const auto& samples = rows[i].samples_us;
+			const auto middle = samples.begin() + kFileContextLines;
+			std::vector<double> first(samples.begin(), middle), second(middle, samples.end());
+			std::sort(first.begin(), first.end());
+			std::sort(second.begin(), second.end());
+			const auto slowest = std::max_element(samples.begin(), samples.end());
+			const auto offset = slowest - samples.begin();
+			const auto first_round = i * kFileContextRounds + 1;
+			text += fmt::format("{} rounds {}/{} median: {:.2f} / {:.2f} us. Slowest at round {} line {}.\n",
+				rows[i].name, first_round, first_round + 1, Percentile(first, .5), Percentile(second, .5),
+				first_round + offset / kFileContextLines, offset % kFileContextLines);
+		}
+		text += "All rows time the full file+flush logger. Buffered and console bursts precede each round outside its timing.";
+		return text;
+	}
+
 	std::string RunBench(const FString* command)
 	{
 		if (g_running)
@@ -384,7 +438,7 @@ namespace
 
 		int lines = kDefaultLines;
 		int rounds = kDefaultRounds;
-		enum class Mode { Standard, Compare, FileSplit, FilePair };
+		enum class Mode { Standard, Compare, FileSplit, FilePair, FileContext };
 		Mode mode = Mode::Standard;
 		{
 			TArray<FString> parts;
@@ -398,6 +452,12 @@ namespace
 					mode = Mode::FileSplit;
 				else if (option == "filepair")
 					mode = Mode::FilePair;
+				else if (option == "filecontext")
+				{
+					mode = Mode::FileContext;
+					lines = kFileContextLines;
+					rounds = kFileContextRounds;
+				}
 				const int first_value = mode == Mode::Standard ? 1 : 2;
 				if (parts.IsValidIndex(first_value))
 					lines = std::stoi(parts[first_value].ToString());
@@ -406,9 +466,12 @@ namespace
 			}
 			catch (const std::exception&)
 			{
-				return "LogBench: usage LogBench.Run [compare|filesplit|filepair] [lines 1-" + std::to_string(kMaxLines) + "] [rounds 1-" + std::to_string(kMaxRounds) + "]";
+				return "LogBench: usage LogBench.Run [compare|filesplit|filepair] [lines 1-" + std::to_string(kMaxLines)
+					+ "] [rounds 1-" + std::to_string(kMaxRounds) + "] or LogBench.Run filecontext";
 			}
 		}
+		if (mode == Mode::FileContext && (lines != kFileContextLines || rounds != kFileContextRounds))
+			return "LogBench: filecontext uses 5000 lines and 2 rounds per condition";
 		if (lines < 1 || lines > kMaxLines || rounds < 1 || rounds > kMaxRounds || lines * rounds > kMaxTotalPerScenario)
 			return "LogBench: lines 1-" + std::to_string(kMaxLines) + ", rounds 1-" + std::to_string(kMaxRounds)
 				+ ", lines x rounds at most " + std::to_string(kMaxTotalPerScenario);
@@ -423,6 +486,7 @@ namespace
 			case Mode::Compare: result = CompareLogPaths(lines, rounds); break;
 			case Mode::FileSplit: result = RunFileSplit(lines, rounds); break;
 			case Mode::FilePair: result = RunFileSplit(lines, rounds, true); break;
+			case Mode::FileContext: result = RunFileContext(); break;
 			}
 		}
 		catch (const std::exception& e)
@@ -457,7 +521,8 @@ namespace
 extern "C" __declspec(dllexport) void Plugin_Init()
 {
 	Log::Get().Init(PROJECT_NAME);
-	Log::GetLog()->info("LogBench loaded: run {} [compare|filesplit|filepair] [lines] [rounds] over RCON (test servers only)", kCmdRun);
+	Log::GetLog()->info("LogBench loaded: run {} [compare|filesplit|filepair] [lines] [rounds] or {} filecontext over RCON (test servers only)",
+		kCmdRun, kCmdRun);
 	AsaApi::GetCommands().AddRconCommand(kCmdRun, &RconRun);
 	AsaApi::GetCommands().AddConsoleCommand(kCmdRun, &ConsoleRun);
 }

@@ -46,6 +46,12 @@ Capture each full reply with the console minimized. The report identifies the sl
 
 Run `LogBench.Run filepair 1500 3` to measure the cost of the complete legacy logger call alongside the split timings. It adds a `logger` row that includes message formatting and writes an equivalent record to the same file sink. Both paths use the same payload and equal-length prefixes, and alternate call order. Compare `logger` with `total` within the reply. Each pair writes two records, under `[LogBench.filewhole]` and `[LogBench.filesplit]` with matching run, round and line numbers.
 
+## Testing what precedes file+flush
+
+Run `LogBench.Run filecontext` with the console minimized. The command uses the same full legacy file+flush logger for two 5,000-line rounds in each condition. `alone` runs first. In `buffered`, 5,000 buffered file writes immediately precede each measured round, with auto-flush disabled for the burst. In `console`, 5,000 console writes immediately precede each measured round. The bursts are outside the reported timings. The console condition runs last so queued console work from this diagnostic stays out of the other conditions.
+
+Capture the complete reply, including each round's median. Find the slowest samples in the API logs by `[LogBench.filecontext.<run ID>]`, round and line. The run writes about 40,000 file records and can rotate earlier records out of the retained logs. The file's starting position and other server logging can still affect rotation and tail latency.
+
 ## Comparing two builds
 
 To see the async console change yourself: run `LogBench.Run 1500 1` a few times on the stock API build, then the same
