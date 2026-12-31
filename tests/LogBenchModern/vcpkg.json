@@ -1,0 +1,6 @@
+{
+  "name": "logbench-modern",
+  "version": "1.0.0",
+  "dependencies": ["fmt", "spdlog"],
+  "builtin-baseline": "465ceb72836e0c8675cf37517a19e0694bce250f"
+}

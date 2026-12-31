@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>18.0</VCProjectVersion>
+    <Keyword>Win32Proj</Keyword>
+    <ProjectGuid>{754A3F98-159D-4149-B48C-325B9FC6D320}</ProjectGuid>
+    <ProjectName>LogBenchModern</ProjectName>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <PropertyGroup>
+    <AsaApiDir Condition="'$(AsaApiDir)' == ''">$(ProjectDir)..\..\</AsaApiDir>
+    <AsaApiDir>$([MSBuild]::EnsureTrailingSlash('$(AsaApiDir)'))</AsaApiDir>
+    <AsaApiImportLibrary Condition="'$(AsaApiImportLibrary)' == ''">$(AsaApiDir)out_lib\AsaApi.lib</AsaApiImportLibrary>
+    <OutDir>$(ProjectDir)out\</OutDir>
+    <IntDir>$(OutDir)obj\</IntDir>
+  </PropertyGroup>
+  <PropertyGroup Label="Vcpkg">
+    <VcpkgEnableManifest>true</VcpkgEnableManifest>
+    <VcpkgTriplet>x64-windows-static-md</VcpkgTriplet>
+    <VcpkgAutoLink>false</VcpkgAutoLink>
+    <VcpkgInstalledDir Condition="'$(VcpkgInstalledDir)' == ''">$(OutDir)vcpkg_installed\</VcpkgInstalledDir>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <SDLCheck>true</SDLCheck>
+      <ConformanceMode>true</ConformanceMode>
+      <ExceptionHandling>SyncCThrow</ExceptionHandling>
+      <LanguageStandard>stdcpp20</LanguageStandard>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <Optimization>MaxSpeed</Optimization>
+      <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <PreprocessorDefinitions>NDEBUG;ASAAPI_SHARED_LOG_ONLY;SPDLOG_COMPILED_LIB;SPDLOG_FMT_EXTERNAL;_DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalIncludeDirectories>$(AsaApiDir)AsaApi\Core\Public;$(AsaApiDir)AsaApi\Core\Public\API\UE;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <OptimizeReferences>true</OptimizeReferences>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <AdditionalDependencies>$(AsaApiImportLibrary);fmt.lib;spdlog.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="src\Benchmark.cpp" />
+    <ClCompile Include="src\Main.cpp" />
+    <ClInclude Include="src\Benchmark.h" />
+    <None Include="vcpkg.json" />
+    <None Include="configs\PluginInfo.json" />
+    <None Include="README.md" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <Target Name="CheckAsaApi" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('$(AsaApiDir)AsaApi\Core\Public\Logger\SharedLog.h')" Text="The shared logging SDK headers were not found. Set AsaApiDir to the modern AsaApi checkout." />
+    <Error Condition="!Exists('$(AsaApiImportLibrary)')" Text="Build the modern AsaApi first or set AsaApiImportLibrary to its AsaApi.lib." />
+  </Target>
+  <Target Name="StageLogBenchModern" AfterTargets="Build">
+    <Copy SourceFiles="$(TargetPath)" DestinationFiles="$(OutDir)$(TargetFileName).arkapi" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(TargetPath);$(OutDir)$(TargetName).pdb;$(ProjectDir)configs\PluginInfo.json" DestinationFolder="$(OutDir)LogBenchModern" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(_ZVcpkgCurrentInstalledDir)share\fmt\copyright;$(_ZVcpkgCurrentInstalledDir)share\spdlog\copyright" DestinationFiles="$(OutDir)LogBenchModern\fmt-license.txt;$(OutDir)LogBenchModern\spdlog-license.txt" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

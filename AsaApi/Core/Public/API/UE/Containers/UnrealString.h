@@ -32,8 +32,10 @@
 #include <type_traits>
 
 #include "API/UE/Containers/StringConv.h"
+#ifndef ASAAPI_SHARED_LOG_ONLY
 #include <Logger/Logger.h>
-#ifdef ASAAPI_EXPORTS
+#endif
+#if defined(ASAAPI_EXPORTS) || defined(ASAAPI_SHARED_LOG_ONLY)
 // fmt's range traits use functions named check, which is a macro in UE headers.
 #pragma push_macro("check")
 #undef check
@@ -107,7 +109,7 @@ public:
 		if constexpr (!TIsCharType<T>::Value)
 			static_assert(TIsCharType<T>::Value, "format must be a char or wchar_t");
 
-#ifdef ASAAPI_EXPORTS
+#if defined(ASAAPI_EXPORTS) || defined(ASAAPI_SHARED_LOG_ONLY)
 		auto formatted_msg = fmt::format(fmt::runtime(format), std::forward<Args>(args)...);
 #else
 		auto formatted_msg = fmt::format(format, std::forward<Args>(args)...);

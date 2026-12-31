@@ -1,0 +1,7 @@
+{
+  "FullName": "LogBenchModern",
+  "Description": "Test servers only. Measures modern plugin logging through AsaApiLogMessage over RCON.",
+  "Version": 1.0,
+  "MinApiVersion": 3.3,
+  "Dependencies": []
+}
