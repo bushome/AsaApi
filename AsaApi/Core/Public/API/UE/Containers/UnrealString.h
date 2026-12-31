@@ -32,8 +32,10 @@
 #include <type_traits>
 
 #include "API/UE/Containers/StringConv.h"
-#include "Logger/Logger.h"
+#include <Logger/Logger.h>
+#ifndef ASAAPI_EXPORTS
 #include "fmt/format.h"
+#endif
 
 struct FStringFormatArg;
 template<typename InKeyType,typename InValueType,typename SetAllocator ,typename KeyFuncs > class TMap;
@@ -99,7 +101,11 @@ public:
 		if constexpr (!TIsCharType<T>::Value)
 			static_assert(TIsCharType<T>::Value, "format must be a char or wchar_t");
 
+#ifdef ASAAPI_EXPORTS
+		auto formatted_msg = asaapi_legacy_fmt::format(format, std::forward<Args>(args)...);
+#else
 		auto formatted_msg = fmt::format(format, std::forward<Args>(args)...);
+#endif
 
 		return FString(formatted_msg.c_str());
 	}

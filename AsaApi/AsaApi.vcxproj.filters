@@ -2171,6 +2171,9 @@
     <ClInclude Include="Core\Private\Hooks.h">
       <Filter>Source Files\Core\Private</Filter>
     </ClInclude>
+    <ClInclude Include="Core\Private\Logger\Logger.h">
+      <Filter>Source Files\Core\Private</Filter>
+    </ClInclude>
     <ClInclude Include="Core\Private\ScopedHandle.h">
       <Filter>Source Files\Core\Private</Filter>
     </ClInclude>

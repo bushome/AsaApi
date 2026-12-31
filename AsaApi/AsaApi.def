@@ -1,3 +1,4 @@
 LIBRARY AsaApi.dll
 EXPORTS
 	InitApi @1
+	?GetLogSinks@@YAAEAV?$vector@V?$shared_ptr@Vsink@sinks@spdlog@@@std@@V?$allocator@V?$shared_ptr@Vsink@sinks@spdlog@@@std@@@2@@std@@XZ = ?GetLogSinks@@YAAEAV?$vector@V?$shared_ptr@Vsink@sinks@asaapi_legacy_spdlog@@@std@@V?$allocator@V?$shared_ptr@Vsink@sinks@asaapi_legacy_spdlog@@@std@@@2@@std@@XZ

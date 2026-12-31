@@ -1,150 +1,189 @@
-#include <Logger/Logger.h>
+#include "Logger/Logger.h"
 
-#include <Tools.h>
-
-#include <condition_variable>
 #include <deque>
 #include <memory>
 #include <mutex>
-#include <thread>
+#include <string_view>
+#include <system_error>
 #include <utility>
 
 #include "ApiConfig.h"
 
-std::string GetLogName()
-{
-	static std::string log_name("-1");
-	if (log_name == "-1")
-	{
-		log_name = AsaApi::Config::Value(AsaApi::Config::Settings(), "StaticLogPath", "");
-	}
-
-	return log_name;
-}
-
 namespace
 {
-	// Console sink that hands each line to a background thread instead of writing it on the caller's thread.
-	//
-	// Writing to the Windows console costs ~100 us per line and, depending on what else uses the console,
-	// single lines can take tens of milliseconds. Every plugin logger writes through this sink on the thread
-	// that logs, usually the game thread. Here log() only copies the formatted line into a queue; a worker
-	// thread writes it with the usual colours. Plugins hold the sink through the spdlog 0.16 `sink` interface
-	// they already compile against, so nothing changes for them and no plugin needs rebuilding.
-	//
-	// The log file sink stays synchronous, so the file still has every line in order, including the last ones
-	// before a crash. Console lines still queued when the process ends are not written.
-	class AsyncConsoleSink final : public spdlog::sinks::sink
+	namespace legacy = asaapi_legacy_spdlog;
+	using Level = legacy::level::level_enum;
+
+	enum class Destination { Console, File };
+
+	std::string LogPath()
+	{
+		std::string path = AsaApi::Config::Value(AsaApi::Config::Settings(), "StaticLogPath", "");
+		if (!path.empty())
+			return path;
+
+		return legacy::sinks::default_daily_file_name_calculator::calc_filename(
+			AsaApi::Tools::GetCurrentDir() + "/logs/ArkApi_" + std::to_string(GetCurrentProcessId()) + ".log");
+	}
+
+	class LogWriter
 	{
 	public:
-		AsyncConsoleSink() : state_(std::make_shared<State>())
+		LogWriter() : file_(LogPath(), 1024 * 1024, 5)
 		{
-			// Detached on purpose: the worker never has to be joined, so nothing waits for it at shutdown
-			// or while the loader lock is held. It keeps the shared state alive on its own.
-			std::thread(&AsyncConsoleSink::Run, state_).detach();
+			if (AsaApi::Config::Value(AsaApi::Config::Settings(), "AsyncConsoleLog", true))
+				console_work_.reset(CreateThreadpoolWork(DrainConsole, this, nullptr));
 		}
 
-		void log(const spdlog::details::log_msg& msg) override
+		void Write(Destination destination, Level level, std::string_view line)
 		{
+			if (destination == Destination::File)
 			{
-				std::lock_guard<std::mutex> lock(state_->mutex);
-				if (state_->queue.size() >= kMaxQueuedLines)
-				{
-					++state_->dropped;
-					return;
-				}
-				state_->queue.emplace_back(msg.level, std::string(msg.formatted.data(), msg.formatted.size()));
+				file_.write(line.data(), line.size());
+				return;
 			}
-			state_->wake.notify_one();
+
+			// A disabled queue or a failed work allocation keeps the console synchronous.
+			if (!console_work_)
+			{
+				WriteConsoleLine(level, line);
+				return;
+			}
+
+			std::lock_guard lock(queue_mutex_);
+			if (queue_.size() >= MaxQueuedLines)
+			{
+				++dropped_;
+				return;
+			}
+			queue_.emplace_back(level, line);
+			if (!scheduled_)
+			{
+				scheduled_ = true;
+				SubmitThreadpoolWork(console_work_.get());
+			}
 		}
 
-		// The console has nothing to flush; the worker writes each line as soon as it can.
-		void flush() override {}
+		void Flush(Destination destination)
+		{
+			// The console has nothing to flush. Queued lines are written by the worker.
+			if (destination == Destination::File)
+				file_.flush();
+		}
 
 	private:
-		// Beyond this the console has fallen far behind; further lines are dropped (and counted) rather than
-		// letting the queue grow without limit. The log file is not affected.
-		static constexpr size_t kMaxQueuedLines = 50000;
+		static constexpr size_t MaxQueuedLines = 50000;
 
-		struct State
+		void WriteConsoleLine(Level level, std::string_view line)
 		{
-			std::mutex mutex;
-			std::condition_variable wake;
-			std::deque<std::pair<spdlog::level::level_enum, std::string>> queue;
-			size_t dropped = 0;
-		};
-
-		static void Write(spdlog::sinks::wincolor_stdout_sink_st& console, spdlog::level::level_enum level, const std::string& text)
-		{
-			spdlog::details::log_msg msg;
-			msg.level = level;
-			msg.formatted << text;
-			console.log(msg);
+			console_.write(level, line.data(), line.size());
 		}
 
-		static void Run(std::shared_ptr<State> state)
+		static void CALLBACK DrainConsole(PTP_CALLBACK_INSTANCE, void* context, PTP_WORK) noexcept
 		{
-			spdlog::sinks::wincolor_stdout_sink_st console;
-			std::deque<std::pair<spdlog::level::level_enum, std::string>> batch;
+			static_cast<LogWriter*>(context)->DrainConsole();
+		}
+
+		void DrainConsole() noexcept
+		{
 			for (;;)
 			{
-				size_t dropped = 0;
+				size_t dropped;
 				{
-					std::unique_lock<std::mutex> lock(state->mutex);
-					state->wake.wait(lock, [&state] { return !state->queue.empty() || state->dropped != 0; });
-					batch.swap(state->queue);
-					std::swap(dropped, state->dropped);
+					std::lock_guard lock(queue_mutex_);
+					if (queue_.empty())
+					{
+						scheduled_ = false;
+						return;
+					}
+					batch_.swap(queue_);
+					dropped = std::exchange(dropped_, 0);
 				}
 
 				try
 				{
-					for (const auto& [level, text] : batch)
-						Write(console, level, text);
+					for (const auto& [level, line] : batch_)
+						WriteConsoleLine(level, line);
 					if (dropped != 0)
-						Write(console, spdlog::level::warn, "[AsaApi][warning] " + std::to_string(dropped)
+						WriteConsoleLine(legacy::level::warn, "[AsaApi][warning] " + std::to_string(dropped)
 							+ " console log lines were dropped because the console could not keep up; the log file has them all\n");
 				}
 				catch (...)
 				{
-					// A failed console write must never end the worker or the server.
+					// Console failures must not escape a Windows thread-pool callback.
 				}
-				batch.clear();
+				batch_.clear();
 			}
 		}
 
-		std::shared_ptr<State> state_;
+		legacy::sinks::rotating_file_sink_mt file_;
+		legacy::sinks::wincolor_stdout_sink_mt console_;
+		std::mutex queue_mutex_;
+		std::deque<std::pair<Level, std::string>> queue_;
+		std::deque<std::pair<Level, std::string>> batch_;
+		size_t dropped_ = 0;
+		bool scheduled_ = false;
+		std::unique_ptr<TP_WORK, decltype(&CloseThreadpoolWork)> console_work_{nullptr, CloseThreadpoolWork};
 	};
 
-	spdlog::sink_ptr MakeConsoleSink()
+	class LegacySink final : public legacy::sinks::sink
 	{
-		// "AsyncConsoleLog": false in config.json's settings writes console lines on the calling thread, as before.
-		if (AsaApi::Config::Value(AsaApi::Config::Settings(), "AsyncConsoleLog", true))
+	public:
+		LegacySink(LogWriter& writer, Destination destination) : writer_(writer), destination_(destination) {}
+
+		void log(const legacy::details::log_msg& msg) noexcept override
 		{
 			try
 			{
-				return std::make_shared<AsyncConsoleSink>();
+				writer_.Write(destination_, msg.level, {msg.formatted.data(), msg.formatted.size()});
 			}
-			catch (const std::exception&)
+			catch (...)
 			{
-				// No worker thread could be started: fall back to writing on the calling thread.
+				OutputDebugStringA("AsaApi: log sink write failed.\n");
 			}
 		}
-		return std::make_shared<spdlog::sinks::wincolor_stdout_sink_mt>();
-	}
-} // namespace
 
-std::vector<spdlog::sink_ptr>& GetLogSinks()
-{
-	static std::vector<spdlog::sink_ptr> sinks{
-		MakeConsoleSink(),
-		std::make_shared<spdlog::sinks::rotating_file_sink_mt>(
-			!GetLogName().empty()
-				? GetLogName()
-				: spdlog::sinks::default_daily_file_name_calculator::
-				calc_filename(
-					API::Tools::GetCurrentDir() + "/logs/ArkApi_" + std::to_string(GetCurrentProcessId()) + ".log"),
-			1024 * 1024, 5)
+		void flush() noexcept override
+		{
+			try
+			{
+				writer_.Flush(destination_);
+			}
+			catch (...)
+			{
+				OutputDebugStringA("AsaApi: log sink flush failed.\n");
+			}
+		}
+
+	private:
+		LogWriter& writer_;
+		Destination destination_;
 	};
 
-	return sinks;
+	struct LogState
+	{
+		LogWriter writer;
+		std::vector<legacy::sink_ptr> sinks{
+			std::make_shared<LegacySink>(writer, Destination::Console),
+			std::make_shared<LegacySink>(writer, Destination::File)
+		};
+	};
+}
+
+std::vector<asaapi_legacy_spdlog::sink_ptr>& APIENTRY GetLogSinks()
+{
+	static LogState* const state = []
+	{
+		auto state = std::make_unique<LogState>();
+		// Plugins hold the sinks and the pool can still have console work in flight. Keep the
+		// DLL and writer alive for the process lifetime so detach cannot wait on either I/O path.
+		HMODULE module = nullptr;
+		if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
+			reinterpret_cast<LPCWSTR>(&GetLogSinks), &module))
+		{
+			throw std::system_error(static_cast<int>(GetLastError()), std::system_category(), "Pin AsaApi logging module");
+		}
+		return state.release();
+	}();
+	return state->sinks;
 }

@@ -14,4 +14,7 @@
       <FileWrites Include="$(ApiVersionResource)" />
     </ItemGroup>
   </Target>
+  <Target Name="CheckApiExports" AfterTargets="Link" Condition="'$(ApiVersionResource)' != ''">
+    <Exec Command="powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)Build\CheckApiExports.ps1&quot; -Dumpbin &quot;$(VCToolsInstallDir)bin\Hostx64\x64\dumpbin.exe&quot; -Dll &quot;$(TargetPath)&quot;" />
+  </Target>
 </Project>
