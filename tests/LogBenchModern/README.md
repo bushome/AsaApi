@@ -4,7 +4,7 @@ LogBenchModern measures the cost on the calling thread of logging from a plugin 
 
 Build `LogBenchModern.sln` for Release x64 with Visual Studio 2026 and vcpkg. Use the current AsaApi headers and an import library that exports `AsaApiLogMessage`. The project defaults to the checkout's `out_lib\AsaApi.lib`. For a separately staged candidate, set the MSBuild property `AsaApiImportLibrary` to the matching library.
 
-On the test server running the modern AsaApi candidate, copy `out\LogBenchModern\` into `ArkApi\Plugins\`. For a running server, send `plugins.load LogBenchModern` over RCON after copying the folder. For subsequent updates to the loaded plugin, put `out\LogBenchModern.dll.arkapi` in its plugin folder to trigger the normal API reload. The plugin requires the new `AsaApiLogMessage` export. Use the [legacy LogBench](../LogBench/README.md) to measure published v3.3.
+On the test server running the modern AsaApi candidate, copy `out\LogBenchModern\` into `ArkApi\Plugins\`. For a running server, send `plugins.load LogBenchModern` over RCON after copying the folder. For subsequent updates to the loaded plugin, put `out\LogBenchModern.dll.arkapi` in its plugin folder to trigger the normal API reload. `MinApiVersion` uses the API compatibility version (`2.11`). The plugin also requires the `AsaApiLogMessage` export. Use the [legacy LogBench](../LogBench/README.md) to measure published v3.3.
 
 ```text
 LogBenchModern.Run 500 1
