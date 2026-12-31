@@ -85,7 +85,7 @@ copy /y "$(ProjectDir)configs\PluginInfo.json" "$(TargetDir)LogBench\"</Command>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <!-- Fail early with a readable message if the AsaApi submodule or its lib is missing. -->
   <Target Name="CheckAsaApi" BeforeTargets="PrepareForBuild">
-    <Error Condition="!Exists('$(AsaApiDir)AsaApi\Core\Public\API\ARK\Ark.h')" Text="AsaApi headers not found in $(AsaApiDir). Build this from tests\<tool> inside the AsaApi repository, or set AsaApiDir" />
+    <Error Condition="!Exists('$(AsaApiDir)AsaApi\Core\Public\API\ARK\Ark.h')" Text="AsaApi headers not found in $(AsaApiDir). Build this from tests\LogBench inside the AsaApi repository, or set AsaApiDir." />
     <Error Condition="!Exists('$(AsaApiDir)out_lib\AsaApi.lib')" Text="AsaApi.lib not found in $(AsaApiDir)out_lib. Build $(AsaApiDir)AsaApi.sln (Release, x64), or copy AsaApi.lib from the Lib folder of the AsaApi release zip." />
   </Target>
 </Project>

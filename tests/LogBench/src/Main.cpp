@@ -12,14 +12,17 @@
 //   async      the same two sinks behind spdlog's async logger (0.16 has one): the time to queue the line
 // The async logger is created before the first round and destroyed after the last; the time its destructor
 // spends writing what is still queued is reported separately as "async teardown".
+// LogBench.Run compare [lines] [rounds] alternates paired legacy and shared API writes.
 
 #include "API/ARK/Ark.h"
+#include "Logger/SharedLog.h"
 #include "Logger/spdlog/async_logger.h"
 #include "Logger/spdlog/sinks/null_sink.h"
 
 #include <algorithm>
 #include <chrono>
 #include <memory>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -33,6 +36,7 @@ namespace
 	constexpr int kMaxRounds = 10;
 	constexpr int kMaxTotalPerScenario = 10000;
 	constexpr const char* kPattern = "%D %R [%n][%l] %v";
+	using WriteSharedMessage = decltype(&AsaApiLogMessage);
 
 	bool g_running = false;
 
@@ -101,6 +105,53 @@ namespace
 		scenario.round_ms.push_back(TicksToMicroseconds(Now() - round_start) / 1000.0);
 	}
 
+	void RunPairedRound(Scenario& legacy, Scenario& direct, WriteSharedMessage write_shared, int lines, int round)
+	{
+		const std::string& plugin_name = legacy.logger->name();
+		constexpr auto level = static_cast<std::uint32_t>(AsaApi::Logging::SharedLogLevel::Info);
+		LONGLONG legacy_ticks = 0;
+		LONGLONG direct_ticks = 0;
+		for (int line = 0; line < lines; ++line)
+		{
+			const std::string text = fmt::format("bench compare round {} line {} player {} value {:.2f} note {}",
+				round, line, "SomePlayerName", 3.14159 * line, "the quick brown fox jumps over the lazy dog");
+			const auto measure_legacy = [&]
+			{
+				const auto start = Now();
+				legacy.logger->info(text);
+				return Now() - start;
+			};
+			const auto measure_direct = [&]
+			{
+				const auto start = Now();
+				const auto accepted = write_shared(level, plugin_name.data(), static_cast<std::uint32_t>(plugin_name.size()),
+					text.data(), static_cast<std::uint32_t>(text.size()));
+				const auto elapsed = Now() - start;
+				if (!accepted)
+					throw std::runtime_error("AsaApiLogMessage failed during the comparison");
+				return elapsed;
+			};
+			LONGLONG legacy_sample;
+			LONGLONG direct_sample;
+			if ((line + round) % 2 == 0)
+			{
+				legacy_sample = measure_legacy();
+				direct_sample = measure_direct();
+			}
+			else
+			{
+				direct_sample = measure_direct();
+				legacy_sample = measure_legacy();
+			}
+			legacy_ticks += legacy_sample;
+			direct_ticks += direct_sample;
+			legacy.samples_us.push_back(TicksToMicroseconds(legacy_sample));
+			direct.samples_us.push_back(TicksToMicroseconds(direct_sample));
+		}
+		legacy.round_ms.push_back(TicksToMicroseconds(legacy_ticks) / 1000.0);
+		direct.round_ms.push_back(TicksToMicroseconds(direct_ticks) / 1000.0);
+	}
+
 	// The process console the API's console sink writes to: missing, hidden, minimized or visible.
 	std::string ConsoleState()
 	{
@@ -112,14 +163,15 @@ namespace
 		return IsIconic(window) ? "yes, minimized" : "yes, visible";
 	}
 
-	std::string Report(const std::vector<Scenario>& scenarios, int lines, int rounds, double teardown_ms)
+	std::string Report(const std::vector<Scenario>& scenarios, int lines, int rounds, std::optional<double> teardown_ms = std::nullopt)
 	{
 		const HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
 		const DWORD out_type = (out != nullptr && out != INVALID_HANDLE_VALUE) ? GetFileType(out) : FILE_TYPE_UNKNOWN;
 		const char* out_kind = out_type == FILE_TYPE_CHAR ? "console" : out_type == FILE_TYPE_DISK ? "file"
 			: out_type == FILE_TYPE_PIPE ? "pipe" : "none/unknown";
 
-		std::string text = "LogBench: " + std::to_string(lines) + " lines x " + std::to_string(rounds)
+		const char* title = teardown_ms ? "LogBench: " : "LogBench compare: ";
+		std::string text = title + std::to_string(lines) + " lines x " + std::to_string(rounds)
 			+ " rounds per logger, timed on the calling thread. Console window: "
 			+ ConsoleState() + ", stdout: " + out_kind + "\n";
 		text += "logger      median us   p95 us    p99 us    max us    mean us   ms per " + std::to_string(lines) + " lines (each round)\n";
@@ -141,8 +193,67 @@ namespace
 			text += name + " " + col(Percentile(sorted, 0.5)) + col(Percentile(sorted, 0.95)) + col(Percentile(sorted, 0.99))
 				+ col(sorted.empty() ? 0.0 : sorted.back()) + col(mean) + per_round + "\n";
 		}
-		text += "async teardown (writing what was still queued, then joining its thread): " + Fixed(teardown_ms, 1) + " ms";
+		if (teardown_ms)
+			text += "async teardown (writing what was still queued, then joining its thread): " + Fixed(*teardown_ms, 1) + " ms";
+		else
+			text += "Identical preformatted info lines, alternating call order. Per-round totals sum the timed calls.";
 		return text;
+	}
+
+	std::string CompareLogPaths(int lines, int rounds)
+	{
+		const HMODULE api = GetModuleHandleW(L"AsaApi.dll");
+		const FARPROC entry = api ? GetProcAddress(api, "AsaApiLogMessage") : nullptr;
+		if (!entry)
+			return "LogBench compare: this AsaApi.dll has no AsaApiLogMessage export";
+		const auto write_shared = reinterpret_cast<WriteSharedMessage>(reinterpret_cast<void*>(entry));
+
+		std::vector<Scenario> scenarios{ {"legacy", Log::GetLog()}, {"direct", nullptr} };
+		RunPairedRound(scenarios[0], scenarios[1], write_shared, 20, 0);
+		for (auto& scenario : scenarios)
+		{
+			scenario.samples_us.clear();
+			scenario.round_ms.clear();
+			scenario.samples_us.reserve(static_cast<size_t>(lines) * rounds);
+		}
+		for (int round = 1; round <= rounds; ++round)
+			RunPairedRound(scenarios[0], scenarios[1], write_shared, lines, round);
+		return Report(scenarios, lines, rounds);
+	}
+
+	std::string RunStandardBench(int lines, int rounds)
+	{
+		auto& api_sinks = GetLogSinks();   // [0] console, [1] rotating log file (AsaApi Logger.cpp)
+		if (api_sinks.size() < 2)
+			throw std::runtime_error("unexpected API sink count " + std::to_string(api_sinks.size()));
+
+		std::vector<Scenario> scenarios;
+		scenarios.push_back({ "null", MakeLogger("LogBench.null", { std::make_shared<spdlog::sinks::null_sink_mt>() }, true) });
+		scenarios.push_back({ "console", MakeLogger("LogBench.console", { api_sinks[0] }, false) });
+		scenarios.push_back({ "file", MakeLogger("LogBench.file", { api_sinks[1] }, false) });
+		scenarios.push_back({ "file+flush", MakeLogger("LogBench.fileflush", { api_sinks[1] }, true) });
+		scenarios.push_back({ "plugin", Log::GetLog() });
+
+		auto async = std::make_shared<spdlog::async_logger>("LogBench.async", api_sinks.begin(), api_sinks.end(), 8192,
+			spdlog::async_overflow_policy::block_retry, nullptr, std::chrono::milliseconds(1000));
+		async->set_pattern(kPattern);
+		async->flush_on(spdlog::level::off);
+		scenarios.push_back({ "async", async });
+
+		// Warm-up so the first timed line doesn't pay for first-use costs.
+		for (int i = 0; i < 20; ++i)
+			scenarios[0].logger->info("warm-up {}", i);
+
+		for (int round = 1; round <= rounds; ++round)
+			for (Scenario& s : scenarios)
+				RunScenario(s, lines, round);
+
+		// Release the async logger: its destructor writes what is still queued and joins the worker thread.
+		scenarios.back().logger.reset();
+		const LONGLONG teardown_start = Now();
+		async.reset();
+		const double teardown_ms = TicksToMicroseconds(Now() - teardown_start) / 1000.0;
+		return Report(scenarios, lines, rounds, teardown_ms);
 	}
 
 	std::string RunBench(const FString* command)
@@ -152,19 +263,22 @@ namespace
 
 		int lines = kDefaultLines;
 		int rounds = kDefaultRounds;
+		bool compare = false;
 		{
 			TArray<FString> parts;
 			command->ParseIntoArray(parts, L" ", true);
 			try
 			{
-				if (parts.IsValidIndex(1))
-					lines = std::stoi(parts[1].ToString());
-				if (parts.IsValidIndex(2))
-					rounds = std::stoi(parts[2].ToString());
+				compare = parts.IsValidIndex(1) && parts[1].ToString() == "compare";
+				const int first_value = compare ? 2 : 1;
+				if (parts.IsValidIndex(first_value))
+					lines = std::stoi(parts[first_value].ToString());
+				if (parts.IsValidIndex(first_value + 1))
+					rounds = std::stoi(parts[first_value + 1].ToString());
 			}
 			catch (const std::exception&)
 			{
-				return "LogBench: usage LogBench.Run [lines 1-" + std::to_string(kMaxLines) + "] [rounds 1-" + std::to_string(kMaxRounds) + "]";
+				return "LogBench: usage LogBench.Run [compare] [lines 1-" + std::to_string(kMaxLines) + "] [rounds 1-" + std::to_string(kMaxRounds) + "]";
 			}
 		}
 		if (lines < 1 || lines > kMaxLines || rounds < 1 || rounds > kMaxRounds || lines * rounds > kMaxTotalPerScenario)
@@ -175,38 +289,7 @@ namespace
 		std::string result;
 		try
 		{
-			auto& api_sinks = GetLogSinks();   // [0] console, [1] rotating log file (AsaApi Logger.cpp)
-			if (api_sinks.size() < 2)
-				throw std::runtime_error("unexpected API sink count " + std::to_string(api_sinks.size()));
-
-			std::vector<Scenario> scenarios;
-			scenarios.push_back({ "null", MakeLogger("LogBench.null", { std::make_shared<spdlog::sinks::null_sink_mt>() }, true) });
-			scenarios.push_back({ "console", MakeLogger("LogBench.console", { api_sinks[0] }, false) });
-			scenarios.push_back({ "file", MakeLogger("LogBench.file", { api_sinks[1] }, false) });
-			scenarios.push_back({ "file+flush", MakeLogger("LogBench.fileflush", { api_sinks[1] }, true) });
-			scenarios.push_back({ "plugin", Log::GetLog() });
-
-			auto async = std::make_shared<spdlog::async_logger>("LogBench.async", api_sinks.begin(), api_sinks.end(), 8192,
-				spdlog::async_overflow_policy::block_retry, nullptr, std::chrono::milliseconds(1000));
-			async->set_pattern(kPattern);
-			async->flush_on(spdlog::level::off);
-			scenarios.push_back({ "async", async });
-
-			// Warm-up so the first timed line doesn't pay for first-use costs.
-			for (int i = 0; i < 20; ++i)
-				scenarios[0].logger->info("warm-up {}", i);
-
-			for (int round = 1; round <= rounds; ++round)
-				for (Scenario& s : scenarios)
-					RunScenario(s, lines, round);
-
-			// Release the async logger: its destructor writes what is still queued and joins the worker thread.
-			scenarios.back().logger.reset();
-			const LONGLONG teardown_start = Now();
-			async.reset();
-			const double teardown_ms = TicksToMicroseconds(Now() - teardown_start) / 1000.0;
-
-			result = Report(scenarios, lines, rounds, teardown_ms);
+			result = compare ? CompareLogPaths(lines, rounds) : RunStandardBench(lines, rounds);
 		}
 		catch (const std::exception& e)
 		{
@@ -240,7 +323,7 @@ namespace
 extern "C" __declspec(dllexport) void Plugin_Init()
 {
 	Log::Get().Init(PROJECT_NAME);
-	Log::GetLog()->info("LogBench loaded: run {} [lines] [rounds] over RCON (test servers only)", kCmdRun);
+	Log::GetLog()->info("LogBench loaded: run {} [compare] [lines] [rounds] over RCON (test servers only)", kCmdRun);
 	AsaApi::GetCommands().AddRconCommand(kCmdRun, &RconRun);
 	AsaApi::GetCommands().AddConsoleCommand(kCmdRun, &ConsoleRun);
 }

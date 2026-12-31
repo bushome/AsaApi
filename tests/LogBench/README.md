@@ -19,6 +19,17 @@ async logger on the same sinks: time to queue the line). The table goes to the R
 whether a console window was attached. The bench writes its lines to the API log too, so a long run can rotate
 older log files out (1 MB x 5).
 
+## Comparing the two shared logging paths
+
+Install the updated test plugin alongside the AsaApi candidate. The same plugin DLL still supports `LogBench.Run` on v3.3. The compare mode looks up `AsaApiLogMessage` by name and reports when the host lacks the export.
+
+```text
+LogBench.Run compare 1500 3
+LogBench.Run compare 5000 2
+```
+
+The `legacy` and `direct` rows send identical, preformatted info lines with the same plugin name to the shared console and file. Both paths flush each line. The test alternates which path goes first for each pair and excludes message generation and the warm-up from the timing. The final column sums the timed calls for each round. Use the two rows in the same table to compare the paths. The regular `LogBench.Run` includes message formatting in its timings.
+
 ## Comparing two builds
 
 To see the async console change yourself: run `LogBench.Run 1500 1` a few times on the stock API build, then the same
