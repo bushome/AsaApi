@@ -1,10 +1,12 @@
 #include "Logger/Logger.h"
 
+#include <algorithm>
 #include <array>
 #include <cerrno>
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
+#include <cstring>
 #include <deque>
 #include <filesystem>
 #include <io.h>
@@ -253,6 +255,49 @@ namespace AsaApi::Logging
 			console_.log(msg);
 		}
 
+		void WriteConsoleBatch()
+		{
+			if (batch_.size() == 1)
+			{
+				const auto& [level, line] = batch_.front();
+				WriteConsoleLine(level, line);
+				return;
+			}
+
+			// The Windows sink sets and restores the console color for each call.
+			// Send adjacent plain records of the same level in bounded chunks.
+			std::array<char, 4096> buffer;
+			size_t used = 0;
+			Level chunk_level = spdlog::level::info;
+			const auto flush = [&]
+			{
+				if (used != 0)
+				{
+					WriteConsoleLine(chunk_level, {buffer.data(), used});
+					used = 0;
+				}
+			};
+
+			for (const auto& [level, line] : batch_)
+			{
+				const bool plain_line = line.size() <= buffer.size() && line.ends_with("\r\n")
+					&& std::all_of(line.begin(), line.end() - 2, [](unsigned char ch) { return ch >= 0x20 && ch <= 0x7e; });
+				if (!plain_line)
+				{
+					// Preserve per-record console handling for control sequences, encoded text and long lines.
+					flush();
+					WriteConsoleLine(level, line);
+					continue;
+				}
+				if (level != chunk_level || line.size() > buffer.size() - used)
+					flush();
+				chunk_level = level;
+				std::memcpy(buffer.data() + used, line.data(), line.size());
+				used += line.size();
+			}
+			flush();
+		}
+
 		void DrainConsole(std::stop_token stop) noexcept
 		{
 			for (;;)
@@ -268,8 +313,7 @@ namespace AsaApi::Logging
 
 				try
 				{
-					for (const auto& [level, line] : batch_)
-						WriteConsoleLine(level, line);
+					WriteConsoleBatch();
 					if (dropped != 0)
 						WriteConsoleLine(spdlog::level::warn, fmt::format("[AsaApi][warning] {} console log lines "
 							"were dropped because the console could not keep up; the log file has them all\n", dropped));

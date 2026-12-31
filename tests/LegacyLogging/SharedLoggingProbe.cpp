@@ -1,6 +1,7 @@
 #include <Logger/SharedLog.h>
 #include <Windows.h>
 
+#include <algorithm>
 #include <atomic>
 #include <fstream>
 #include <iostream>
@@ -35,25 +36,48 @@ namespace
 			FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, CONSOLE_TEXTMODE_BUFFER, nullptr);
 		Require(buffer != INVALID_HANDLE_VALUE, "Could not allocate a console screen buffer");
 		const std::unique_ptr<void, decltype(&CloseHandle)> screen(buffer, CloseHandle);
+		CONSOLE_SCREEN_BUFFER_INFO info{};
+		Require(GetConsoleScreenBufferInfo(buffer, &info), "Could not read the console buffer size");
+		Require(SetConsoleScreenBufferSize(buffer, {(std::max)(info.dwSize.X, SHORT{200}),
+			(std::max)(info.dwSize.Y, SHORT{256})}), "Could not resize the console buffer");
 		Require(SetStdHandle(STD_OUTPUT_HANDLE, buffer), "Could not set console output");
-		Require(WriteSharedLog(SharedLogLevel::Info, "SharedProbe", "screen-marker"), "Console probe write failed");
 
-		for (int attempt = 0; attempt < 300; ++attempt)
+		struct ExpectedLine { std::string text; WORD color; };
+		std::vector<ExpectedLine> expected;
+		for (int i = 0; i < 64; ++i)
 		{
-			char row[72];
-			DWORD count;
-			Require(ReadConsoleOutputCharacterA(buffer, row, sizeof(row), {0, 0}, &count), "Could not read console output");
-			if (std::string_view(row, count).find("[SharedProbe][info] screen-marker") != std::string_view::npos)
-			{
-				WORD attributes;
-				Require(ReadConsoleOutputAttribute(buffer, &attributes, 1, {0, 0}, &count) && count == 1,
-					"Could not read console color");
-				Require((attributes & 0x0f) == FOREGROUND_GREEN, "Shared info line did not use the info color");
-				return;
-			}
-			Sleep(10);
+			const std::string line = "burst-line " + std::to_string(i) + " " + std::string(94, 'x');
+			Require(WriteSharedLog(SharedLogLevel::Info, "SharedProbe", line), "Console burst write failed");
+			expected.push_back({"[SharedProbe][info] " + line, FOREGROUND_GREEN});
 		}
-		throw std::runtime_error("Shared info line did not reach the console");
+		Require(WriteSharedLog(SharedLogLevel::Warning, "SharedProbe", "warning-after-burst"), "Console warning write failed");
+		expected.push_back({"[SharedProbe][warning] warning-after-burst", FOREGROUND_RED | FOREGROUND_GREEN | FOREGROUND_INTENSITY});
+		Require(WriteSharedLog(SharedLogLevel::Error, "SharedProbe", "error-first\r\nerror-continuation"), "Console multiline write failed");
+		expected.push_back({"[SharedProbe][error] error-first", FOREGROUND_RED | FOREGROUND_INTENSITY});
+		expected.push_back({"error-continuation", FOREGROUND_RED | FOREGROUND_INTENSITY});
+		Require(WriteSharedLog(SharedLogLevel::Info, "SharedProbe", "screen-marker"), "Console marker write failed");
+		expected.push_back({"[SharedProbe][info] screen-marker", FOREGROUND_GREEN});
+
+		const auto read_row = [&](SHORT index)
+		{
+			char row[200];
+			DWORD count;
+			Require(ReadConsoleOutputCharacterA(buffer, row, sizeof(row), {0, index}, &count), "Could not read console output");
+			return std::string(row, count);
+		};
+
+		const auto marker_row = static_cast<SHORT>(expected.size() - 1);
+		for (int attempt = 0; attempt < 300 && read_row(marker_row).find(expected.back().text) == std::string::npos; ++attempt)
+			Sleep(10);
+		for (SHORT index = 0; index <= marker_row; ++index)
+		{
+			Require(read_row(index).find(expected[index].text) != std::string::npos, "Console line was missing or out of order");
+			WORD attributes;
+			DWORD count;
+			Require(ReadConsoleOutputAttribute(buffer, &attributes, 1, {0, index}, &count) && count == 1,
+				"Could not read console color");
+			Require((attributes & 0x0f) == expected[index].color, "Console line used the wrong color");
+		}
 	}
 }
 

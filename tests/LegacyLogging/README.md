@@ -16,6 +16,6 @@ cl /nologo /W3 /O2 /MD /EHsc /std:c++20 /permissive- /I"AsaApi\Core\Public" /Fo"
 python tests\LegacyLogging\compare_logs.py x64\LegacyLoggingProbe.exe "%V33_DLL%" "%CANDIDATE_DLL%" --shared-probe x64\SharedLoggingProbe.exe
 ```
 
-The shared logging probe uses the standalone public header and checks file output, all levels, length-delimited bytes, invalid inputs and concurrent calls. It also reads the line and its level color back from a hidden Windows console buffer in both console modes.
+The shared logging probe uses the standalone public header and checks file output, all levels, length-delimited bytes, invalid inputs and concurrent calls. It checks the order and colors of a same-level burst, level changes and a multiline record in a hidden Windows console buffer in both console modes.
 
 Queue saturation, server performance, and real plugin reload and shutdown require the server checklist.
