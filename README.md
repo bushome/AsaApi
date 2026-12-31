@@ -32,6 +32,7 @@ Each change has its own page in [docs/changes](docs/changes/README.md) with the 
 - A bad value in `PluginInfo.json` is found before the plugin's DLL is loaded, and an interrupted cache download no longer leaves files behind. [Details](docs/changes/resource-ownership.md)
 - A plugin update that fails, for example because of a mistake in the plugin's unload code, no longer saves the world every few seconds, loses the plugin or ends the server; if the new version doesn't load, the old one is put back. [Details](docs/changes/failed-plugin-updates.md)
 - The offsets cache is downloaded from the next address when one doesn't have it or has a broken file, and a server with a good local cache no longer waits a minute or two when no update can be fetched. [Details](docs/changes/cache-mirrors.md)
+- The cache download, the update check and checked plugin requests no longer fail on a new server where Windows hasn't installed the needed root certificate yet. [Details](docs/changes/https-missing-roots.md)
 - Form fields sent with `CreatePostRequest` are form encoded, and the body of a 201 or 202 reply reaches the plugin. [Details](docs/changes/http-form-fields-and-replies.md)
 - Player helpers no longer crash on a player who is joining, leaving or dead; `RunHiddenCommand` hides the command. [Details](docs/changes/helper-checks.md)
 - No crash at shutdown in the timer's static destructor after a plugin has been reloaded (reproduced by Fonzie584). [Details](docs/changes/shutdown-static-destructors.md)
