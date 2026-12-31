@@ -26,6 +26,6 @@ A plugin that links to this export requires an AsaApi DLL that includes it. A pl
 
 ## Writer behavior and checks
 
-The writer keeps the per-plugin console and file sink filters, `AsyncConsoleLog`, the console queue limit and drop warning, `StaticLogPath`, and the dated default file name. File writes and flushes stay on the caller's thread. The file rotates at 1 MB with five backups, and a failed rotation leaves the active log intact for the next attempt. After a successful rotation the writer creates the new file exclusively and writes sequentially, as v3.3 did after rotation. Existing files opened at startup or after a failed rotation are opened for append.
+The writer keeps the per-plugin console and file sink filters, `AsyncConsoleLog`, the console queue limit and drop warning, `StaticLogPath`, and the dated default file name. File writes and flushes stay on the caller's thread. The file rotates at 1 MB with five backups, and a failed rotation leaves the active log intact for the next attempt. New files are created exclusively and written sequentially. When reopening an existing file the writer denies other writers and seeks to the end once, with append mode as a fallback for files that do not permit update access.
 
 The post-link check requires all published v3.3 exports and the one new text export. The [logging probes](../../tests/LegacyLogging/README.md) verify the original SDK's file output and the new entry point's file and console output. Compatibility with the installed plugin set and performance are verified separately on the test server.

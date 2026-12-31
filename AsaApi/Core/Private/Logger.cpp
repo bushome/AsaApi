@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <deque>
 #include <filesystem>
+#include <io.h>
 #include <memory>
 #include <mutex>
 #include <share.h>
@@ -93,7 +94,26 @@ namespace AsaApi::Logging
 			}
 
 		private:
-			void Open(const char* mode = "ab")
+			using File = std::unique_ptr<std::FILE, decltype(&std::fclose)>;
+
+			static File TryOpen(const std::string& path, bool fresh)
+			{
+				// Only this writer can change the file while it has the stream open.
+				File stream{_fsopen(path.c_str(), "wbx", _SH_DENYWR), std::fclose};
+				if (stream || fresh)
+					return stream;
+
+				// Resume an existing log with one seek instead of a seek on every flush.
+				stream.reset(_fsopen(path.c_str(), "r+b", _SH_DENYWR));
+				if (stream && _fseeki64(stream.get(), 0, SEEK_END) == 0)
+					return stream;
+
+				// Preserve logging when the file is writable but update access is unavailable.
+				stream.reset();
+				return File{_fsopen(path.c_str(), "ab", _SH_DENYWR), std::fclose};
+			}
+
+			void Open(bool fresh = false)
 			{
 				const std::string path = paths_[0].string();
 				const auto directory = spdlog::details::os::dir_name(path);
@@ -101,12 +121,10 @@ namespace AsaApi::Logging
 				for (int attempt = 0; attempt < 5; ++attempt)
 				{
 					spdlog::details::os::create_dir(directory);
-					// Match v3.3's single writer, with the file still open to log readers.
-					if (auto* stream = _fsopen(path.c_str(), mode, _SH_DENYWR))
+					if (auto stream = TryOpen(path, fresh))
 					{
-						decltype(file_) opened(stream, std::fclose);
-						size_ = spdlog::details::os::filesize(opened.get());
-						file_ = std::move(opened);
+						size_ = fresh ? 0 : spdlog::details::os::filesize(stream.get());
+						file_ = std::move(stream);
 						return;
 					}
 					last_error = errno;
@@ -135,11 +153,11 @@ namespace AsaApi::Logging
 				}
 				// Append mode makes UCRT seek to EOF on each write. This file is new,
 				// so write sequentially and fail safely if the path already exists.
-				Open("wbx");
+				Open(true);
 			}
 
 			std::array<std::filesystem::path, 6> paths_;
-			std::unique_ptr<std::FILE, decltype(&std::fclose)> file_{nullptr, std::fclose};
+			File file_{nullptr, std::fclose};
 			std::mutex mutex_;
 			size_t size_ = 0;
 		};
