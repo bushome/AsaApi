@@ -1,10 +1,12 @@
 #include "Logger/Logger.h"
 
+#include <condition_variable>
 #include <deque>
 #include <memory>
 #include <mutex>
 #include <string_view>
 #include <system_error>
+#include <thread>
 #include <utility>
 
 #include "ApiConfig.h"
@@ -29,10 +31,16 @@ namespace
 	class LogWriter
 	{
 	public:
-		LogWriter() : file_(LogPath(), 1024 * 1024, 5)
+		void StartConsoleWorker() noexcept
 		{
-			if (AsaApi::Config::Value(AsaApi::Config::Settings(), "AsyncConsoleLog", true))
-				console_work_.reset(CreateThreadpoolWork(DrainConsole, this, nullptr));
+			try
+			{
+				console_worker_ = std::jthread([this](std::stop_token stop) { DrainConsole(stop); });
+			}
+			catch (const std::exception&)
+			{
+				// Keep the synchronous console path if the worker could not be started.
+			}
 		}
 
 		void Write(Destination destination, Level level, std::string_view line)
@@ -43,25 +51,26 @@ namespace
 				return;
 			}
 
-			// A disabled queue or a failed work allocation keeps the console synchronous.
-			if (!console_work_)
+			if (!console_worker_.joinable())
 			{
 				WriteConsoleLine(level, line);
 				return;
 			}
 
-			std::lock_guard lock(queue_mutex_);
-			if (queue_.size() >= MaxQueuedLines)
+			bool wake_worker;
 			{
-				++dropped_;
-				return;
+				std::lock_guard lock(queue_mutex_);
+				if (queue_.size() >= MaxQueuedLines)
+				{
+					++dropped_;
+					return;
+				}
+				wake_worker = queue_.empty();
+				queue_.emplace_back(level, line);
 			}
-			queue_.emplace_back(level, line);
-			if (!scheduled_)
-			{
-				scheduled_ = true;
-				SubmitThreadpoolWork(console_work_.get());
-			}
+			// A parked worker only needs a wake when the queue goes from empty to nonempty.
+			if (wake_worker)
+				queue_ready_.notify_one();
 		}
 
 		void Flush(Destination destination)
@@ -79,23 +88,15 @@ namespace
 			console_.write(level, line.data(), line.size());
 		}
 
-		static void CALLBACK DrainConsole(PTP_CALLBACK_INSTANCE, void* context, PTP_WORK) noexcept
-		{
-			static_cast<LogWriter*>(context)->DrainConsole();
-		}
-
-		void DrainConsole() noexcept
+		void DrainConsole(std::stop_token stop) noexcept
 		{
 			for (;;)
 			{
 				size_t dropped;
 				{
-					std::lock_guard lock(queue_mutex_);
-					if (queue_.empty())
-					{
-						scheduled_ = false;
+					std::unique_lock lock(queue_mutex_);
+					if (!queue_ready_.wait(lock, stop, [this] { return !queue_.empty(); }) || stop.stop_requested())
 						return;
-					}
 					batch_.swap(queue_);
 					dropped = std::exchange(dropped_, 0);
 				}
@@ -110,20 +111,20 @@ namespace
 				}
 				catch (...)
 				{
-					// Console failures must not escape a Windows thread-pool callback.
+					// Console failures must not end the worker.
 				}
 				batch_.clear();
 			}
 		}
 
-		legacy::sinks::rotating_file_sink_mt file_;
+		legacy::sinks::rotating_file_sink_mt file_{LogPath(), 1024 * 1024, 5};
 		legacy::sinks::wincolor_stdout_sink_mt console_;
 		std::mutex queue_mutex_;
+		std::condition_variable_any queue_ready_;
 		std::deque<std::pair<Level, std::string>> queue_;
 		std::deque<std::pair<Level, std::string>> batch_;
 		size_t dropped_ = 0;
-		bool scheduled_ = false;
-		std::unique_ptr<TP_WORK, decltype(&CloseThreadpoolWork)> console_work_{nullptr, CloseThreadpoolWork};
+		std::jthread console_worker_;
 	};
 
 	class LegacySink final : public legacy::sinks::sink
@@ -175,7 +176,8 @@ std::vector<asaapi_legacy_spdlog::sink_ptr>& APIENTRY GetLogSinks()
 	static LogState* const state = []
 	{
 		auto state = std::make_unique<LogState>();
-		// Plugins hold the sinks and the pool can still have console work in flight. Keep the
+		const bool async_console = AsaApi::Config::Value(AsaApi::Config::Settings(), "AsyncConsoleLog", true);
+		// Plugins hold the sinks and the worker can still have console work in flight. Keep the
 		// DLL and writer alive for the process lifetime so detach cannot wait on either I/O path.
 		HMODULE module = nullptr;
 		if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
@@ -183,6 +185,8 @@ std::vector<asaapi_legacy_spdlog::sink_ptr>& APIENTRY GetLogSinks()
 		{
 			throw std::system_error(static_cast<int>(GetLastError()), std::system_category(), "Pin AsaApi logging module");
 		}
+		if (async_console)
+			state->writer.StartConsoleWorker();
 		return state.release();
 	}();
 	return state->sinks;
