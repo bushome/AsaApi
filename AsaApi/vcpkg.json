@@ -27,5 +27,8 @@
       "name": "minizip"
     }
   ],
+  "overrides": [
+    { "name": "pcre2", "version": "10.50" }
+  ],
   "builtin-baseline": "465ceb72836e0c8675cf37517a19e0694bce250f"
 }

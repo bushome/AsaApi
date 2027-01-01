@@ -1,0 +1,7 @@
+{
+  "FullName": "SharedLogSample",
+  "Description": "Example of direct shared logging. Requires AsaApi fork build 3.4 or later.",
+  "Version": 1.0,
+  "MinApiVersion": 2.11,
+  "Dependencies": []
+}

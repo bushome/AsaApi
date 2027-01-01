@@ -1,6 +1,8 @@
 # Logging backend and plugin compatibility
 
-The core DLL uses spdlog 1.17.0 with external fmt 12.2.1. The vcpkg manifest builds both statically into the DLL. The plugin SDK still includes the v3.3 headers in `Core/Public/Logger`.
+If you are updating a plugin project, start with the [plugin logging migration guide](../plugin-logging-migration.md) for build settings, code examples and runtime requirements.
+
+AsaApi 3.4 uses spdlog 1.17.0 with external fmt 12.2.1. The core vcpkg manifest builds both statically into the DLL. The plugin SDK still includes the v3.3 logging headers in `Core/Public/Logger` and retains API compatibility 2.11.
 
 An existing plugin formats its own message and calls the sink from `GetLogSinks()`. One source file uses the original sink and message declarations to forward the finished bytes, severity and flush calls to the shared writer. `AsaApi.def` preserves the v3.3 import name. The adapter reads the legacy fmt buffer without compiling the old fmt implementation.
 
@@ -22,7 +24,9 @@ The call goes directly to the API's shared writer and supplies the usual timesta
 
 The underlying C export is `AsaApiLogMessage`. The caller supplies a level from `0` (trace) through `5` (critical), a non-empty UTF-8 plugin name, and UTF-8 message text. Each string is a pointer and byte count, excluding any terminator. Text is used as supplied and AsaApi appends CRLF. An empty message can use a null pointer with a byte count of zero. The export returns `1` on success or `0` on invalid input or file I/O failure.
 
-A plugin that links to this export requires an AsaApi DLL that includes it. A plugin that also supports earlier DLLs can look up `AsaApiLogMessage` with `GetProcAddress` and use its own fallback if it is absent.
+A plugin that imports this export requires this fork's AsaApi 3.4 or later. The manifest's `MinApiVersion` still uses the API compatibility value `2.11`. A plugin that also supports earlier DLLs can look up `AsaApiLogMessage` by name with `GetProcAddress` and use its own fallback. That build must avoid a static import of the export.
+
+The [SDK sample](../../packaging/sdk/README.md) defines `ASAAPI_SHARED_LOG_ONLY` and uses `x64-windows-static-md` to link fmt from its own pinned vcpkg manifest. fmt remains independent on each side of the text export, so a future core fmt or spdlog upgrade can preserve that export and the legacy adapter while plugins keep their own dependency versions.
 
 ## Writer behavior and checks
 

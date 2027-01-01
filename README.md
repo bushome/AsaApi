@@ -8,7 +8,11 @@ This is an independently maintained fork of [ArkServerApi/AsaApi](https://github
 
 Packages are available on the [Releases](https://github.com/bushome/AsaApi/releases) page. See the 3.3 changes to [offsets lookups](docs/changes/remembered-lookups.md), the [cache download](docs/changes/cache-mirrors.md), [plugin updates that fail](docs/changes/failed-plugin-updates.md) and the [update check](docs/changes/update-check.md), the 3.2 changes to [hooks and unloading](docs/changes/hook-chain-and-unload.md) and [HTTP requests](docs/changes/http-responses-and-callbacks.md), the [3.1 compatibility notes](docs/changes/asaapi-3.1.md) for ASA 103.5 and the [3.0 change and verification notes](docs/changes/asaapi-3.0.md) for the preceding milestone.
 
-AsaApi 3.3 retains **API compatibility 2.11** so plugins' `MinApiVersion` checks keep their meaning. The startup log shows `ARK:SA Api V2.11`, followed by `Fork build 3.3`. The DLL's product version is 3.3 and file version is 3.3.0.0.
+AsaApi 3.4 retains **API compatibility 2.11** so plugins' `MinApiVersion` checks keep their meaning. The startup log shows `ARK:SA Api V2.11`, followed by `Fork build 3.4`. The DLL's product version is 3.4 and file version is 3.4.0.0. The [logging and SDK notes](docs/changes/logging-library.md) describe the new shared log export and the compatibility adapter for existing plugins.
+
+### Plugin developers
+
+Download `AsaApi-SDK-3.4.zip` from the [v3.4 release](https://github.com/bushome/AsaApi/releases/tag/v3.4) for the headers, matching import library and a buildable sample with fmt 12.2.1. The [logging migration guide](docs/plugin-logging-migration.md) covers project settings, replacing `Log::GetLog()` calls, and using private spdlog loggers for plugin-owned files. A plugin that imports `AsaApiLogMessage` requires this fork's v3.4 or later. Existing plugin DLLs can keep using the legacy logging interface.
 
 - **Plugin compatibility:** the exported AsaApi functions stay compatible with 2.11. Update affected inline calls and rebuild plugins that use them. Use an offsets cache that matches the dedicated server executable and has been checked against these headers. [ASA 101.9 changes](docs/changes/asa-101-compat.md) · [ASA 103.5 changes](docs/changes/asaapi-3.1.md)
 - **OpenSSL:** releases ship only the OpenSSL 4 DLLs (`libssl-4-x64.dll`, `libcrypto-4-x64.dll`). Plugins built against OpenSSL 3.x need the `-3` DLLs, which are not included; they should be rebuilt against 4.x.
@@ -63,7 +67,7 @@ Each change has its own page in [docs/changes](docs/changes/README.md) with the 
 
 - OpenSSL 4.1.1, zlib and classic MiniZip 1.4, Expat 2.11.0, the September 2026 Detours snapshot, POCO 1.15.4 and nlohmann/json 3.12.0; the cache archive opens through the API's own wide-path callbacks; build warnings cleared, including the C4005 `_CRT_SECURE_NO_WARNINGS` warning in every plugin build. [Details](docs/changes/dependencies-and-build.md)
 
-### Known limitation
+### Logging
 
 - The core DLL uses spdlog 1.17.0 and fmt 12.2.1. Its logging adapter preserves the v3.3 sink interface for existing plugins. [Details](docs/changes/logging-library.md)
 

@@ -7,6 +7,7 @@ New changes get a page here when they are added.
 - **[AsaApi 3.0 release milestone](asaapi-3.0.md)** — cumulative changes, new diagnostics and worker pooling, compatibility and the final release verification checklist.
 - [AsaApi 3.1 compatibility](asaapi-3.1.md) for ASA 103.5, including receiver changes and cache setup.
 - AsaApi 3.2: [hooks and plugin unloading](hook-chain-and-unload.md), [HTTP responses and callbacks](http-responses-and-callbacks.md).
+- AsaApi 3.4 adds [direct shared logging](logging-library.md) and a [plugin developer migration guide](../plugin-logging-migration.md).
 
 ## Bug fixes
 
